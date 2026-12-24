@@ -325,7 +325,7 @@
         <button class="btn ghost" data-loc>위치 변경</button>
       </div>
       <div class="body" id="parkBody"></div>
-      <div class="foot"><span>서울 열린데이터광장 시영주차장 실시간 주차대수</span><span id="parkFoot"></span></div>
+      <div class="foot"><span>서울은 서울 열린데이터광장 시영주차장 · 그 밖은 한국교통안전공단 주차정보</span><span id="parkFoot"></span></div>
     </section>
 
     <!-- 최저가 주유소 -->
@@ -411,10 +411,11 @@
     <section class="card wide" id="bm">
       <div class="head">
         <div class="ico">🗺️</div>
-        <div class="txt"><h2>서울 버스 실시간 위치</h2><div class="sub" id="bmSub">노선 번호로 검색해 지도에서 버스를 따라가 보세요</div></div>
+        <div class="txt"><h2>버스 실시간 위치</h2><div class="sub" id="bmSub">노선 번호로 검색해 지도에서 버스를 따라가 보세요</div></div>
       </div>
       <div class="body">
         <div class="form-row">
+          <select id="bmCity" aria-label="도시"><option value="seoul">서울특별시</option></select>
           <input type="text" id="bmQ" class="grow" placeholder="노선 번호 (예: 472)" aria-label="노선 번호">
           <button class="btn primary" id="bmFind">노선 검색</button>
         </div>
@@ -423,7 +424,7 @@
         <div id="busMap"></div>
         <div class="legend"><span><i style="background:#16a34a"></i>여유</span><span><i style="background:#d97706"></i>보통</span><span><i style="background:#dc2626"></i>혼잡</span><span><i style="background:#2563eb"></i>혼잡도 정보 없음</span></div>
       </div>
-      <div class="foot"><span>서울특별시 버스위치정보조회 · 노선정보조회 서비스</span><span id="bmFoot"></span></div>
+      <div class="foot"><span>서울특별시 버스위치·노선정보 · 그 밖의 도시는 국토교통부(TAGO) 버스위치·노선정보</span><span id="bmFoot"></span></div>
     </section>
 
     <!-- 문화행사 -->
@@ -732,6 +733,8 @@ function seoulArrivals(list) {
   }));
   return out;
 }
+let cityListP = null; // TAGO 도시 목록(전광판·버스 위치가 같이 쓴다)
+const cityList = () => cityListP ||= api("1613000/BusSttnInfoInqireService/getCtyCodeList", { _type: "json" }).then(j => items(j)).catch(e => { cityListP = null; throw e; });
 const items = j => { const b = (j?.response ?? j)?.body?.items, it = Array.isArray(b) ? b : b?.item; return !it ? [] : Array.isArray(it) ? it : [it]; };
 function dgKey() { let k = store.get("key", ""); try { if (/%[0-9A-Fa-f]{2}/.test(k)) k = decodeURIComponent(k); } catch {} return k; }
 
@@ -850,7 +853,7 @@ async function busSetup() {
   $("#busFind").onclick = find;
   $("#busName").onkeydown = e => { if (e.key === "Enter") find(); };
   try {
-    const cities = items(await api("1613000/BusSttnInfoInqireService/getCtyCodeList", { _type: "json" }));
+    const cities = await cityList();
     const sel = $("#busCity"); if (!sel) return;
     const cur = sel.value;
     sel.innerHTML = '<option value="">도시 선택</option><option value="seoul">서울특별시</option>' + cities.map(c => `<option value="${esc(c.citycode)}">${esc(c.cityname)}</option>`).join("");
@@ -1191,8 +1194,73 @@ function parkRender(lots) {
   }).join("");
   $("#parkBody").innerHTML = (parkToast ? `<div class="toast">${esc(parkToast)}</div>` : "") + (rows || '<div class="muted">주차장 정보를 찾지 못했습니다.</div>');
 }
+// 서울 밖: 한국교통안전공단 주차정보(시설·운영·실시간 3종, 주차장 관리번호로 묶는다)
+const pk = (x, re) => { const k = Object.keys(x || {}).find(n => re.test(n)); return k ? x[k] : undefined; }; // 항목명 대소문자·접두어 차이를 흡수
+async function prkAll(op, params, maxPages) {
+  const out = [];
+  for (let p = 1; p <= maxPages; p++) {
+    const j = await api("B553881/Parking_v1/" + op + "_v1", { pageNo: p, numOfRows: 1000, format: 2, ...params });
+    const rows = j[op] || [];
+    if (!rows.length && p === 1 && j.resultMsg && !/^0+$/.test(String(j.resultCode ?? "0"))) throw new Error(j.resultMsg);
+    out.push(...rows);
+    if (!rows.length || out.length >= (+j.totalCount || 0)) break;
+  }
+  return out;
+}
+async function sggCodes(reg) { // 내 위치의 시군구 코드(5자리)들 — 구가 있는 시(수원·성남 등)는 구마다 코드가 달라 모두 모은다
+  const c = store.get("sggCode", null);
+  if (c && c.k === reg.full && c.cds) return c.cds;
+  const j = await api("1741000/StanReginCd/getStanReginCdList", { type: "json", pageNo: 1, numOfRows: 1000, flag: "Y", locatadd_nm: reg.full });
+  let cds = [...new Set((j?.StanReginCd?.[1]?.row || []).filter(r => String(r.locatadd_nm).startsWith(reg.full) && String(r.region_cd).slice(5) === "00000" && String(r.region_cd).slice(2, 5) !== "000").map(r => String(r.region_cd).slice(0, 5)))];
+  cds = cds.filter(x => !(x[4] === "0" && cds.some(y => y !== x && y.slice(0, 4) === x.slice(0, 4)))).sort().slice(0, 6); // 구가 있으면 시 자체 코드는 뺀다
+  if (cds.length) store.set("sggCode", { k: reg.full, cds });
+  return cds;
+}
+const prkEach = async (op, cds, maxPages) => (await Promise.all(cds.map(cd => prkAll(op, { sigunguCd: cd }, maxPages)))).flat();
+async function prkLots(cds) { // 시설·요금은 잘 안 바뀌므로 시군구별로 7일 저장
+  const c = store.get("prkLots", null);
+  const cd = cds.join(",");
+  if (c && c.cd === cd && c.v === 2 && Date.now() - c.t < 7 * 864e5) return c.rows;
+  const [st, op] = await Promise.all([prkEach("PrkSttusInfo", cds, 5), prkEach("PrkOprInfo", cds, 5).catch(() => [])]);
+  const fee = {};
+  op.forEach(o => { const b = o.basic_info || o, t = +pk(b, /chrge_bs_time/i), w = +pk(b, /chrge_bs_chrge/i); if (w > 0) fee[pk(o, /center_id/i)] = `${t || ""}분 ${w.toLocaleString()}원`.replace(/^분 /, ""); }); // 0원은 미입력인 곳이 많아 믿지 않는다
+  const rows = st.map(x => { const id = pk(x, /center_id/i); return [String(id), pk(x, /plce_nm/i), +pk(x, /entrc_la/i), +pk(x, /entrc_lo/i), +pk(x, /cmprt_co/i) || 0, fee[id] || pk(x, /chrge_se_nm/i) || "", /공영/.test(pk(x, /manage_agent_nm/i) || "") ? 1 : 0]; }).filter(r => r[0] && r[1]);
+  if (rows.length) try { store.set("prkLots", { cd, v: 2, t: Date.now(), rows }); } catch {}
+  return rows;
+}
+async function parkNation(reg) {
+  const cds = await sggCodes(reg);
+  if (!cds.length) throw new Error(`「${reg.full}」의 시군구 코드를 찾지 못했습니다. 「위치 변경」으로 위치를 다시 잡아 주세요.`);
+  const [rows, live] = await Promise.all([prkLots(cds), prkEach("PrkRealtimeInfo", cds, 2)]);
+  const now = {};
+  live.forEach(x => { const free = +pk(x, /available/i); if (free >= 0) now[pk(x, /center_id/i)] = [free, +pk(x, /lots_total/i) || 0]; });
+  const loc = getLoc();
+  return rows.filter(r => now[r[0]] || r[6]).map(([id, name, lat, lng, total, fee]) => ({ // 민영·부설은 실시간이 있을 때만
+    id: "n:" + id, name, total: total || now[id]?.[1] || 0, free: now[id] ? now[id][0] : null, fee,
+    km: lat > 30 && lng > 120 ? distKm(loc.lat, loc.lng, lat, lng) : null,
+  })).sort((a, b) => (a.free == null) - (b.free == null) || (a.km ?? 1e9) - (b.km ?? 1e9)); // 실시간이 있는 곳을 앞에
+}
+function parkWatchCheck(lots) { // 알림: 만차였다가 자리가 생기면, 또는 3대 이하로 줄면
+  const watch = store.get("parkWatch", {});
+  lots.forEach(l => {
+    const prev = parkPrev[l.id];
+    if (watch[l.id] && prev != null && l.free != null) {
+      if (prev === 0 && l.free > 0) notify(l.name, `빈자리가 ${l.free}대 생겼습니다`);
+      else if (prev > 3 && l.free <= 3) notify(l.name, l.free === 0 ? "만차가 되었습니다" : `곧 만차입니다 (${l.free}대 남음)`);
+    }
+    if (l.free != null) parkPrev[l.id] = l.free;
+  });
+}
 async function parkTick() {
   try {
+    const reg = hasKey() ? await myRegion().catch(() => null) : null;
+    if (reg?.sido && !reg.sido.includes("서울")) {
+      const lots = await parkNation(reg);
+      parkWatchCheck(lots);
+      parkRender(lots);
+      $("#parkFoot").textContent = `${reg.full} · 실시간 ${lots.filter(l => l.free != null).length}곳 · 1분마다 새로고침 · ${hhmmss()}`;
+      return;
+    }
     const [coords, body] = await Promise.all([parkCoords(), seoulOpen("GetParkingInfo", 1, store.get("seoulKey", "") ? 1000 : 5)]); // sample 키는 5건까지만
     const loc = getLoc(), seen = new Set();
     const lots = body.row.filter(x => !seen.has(x.PKLT_CD) && seen.add(x.PKLT_CD)).map(x => {
@@ -1204,16 +1272,7 @@ async function parkTick() {
         fee: x.PAY_YN === "N" ? "무료" : x.BSC_PRK_CRG ? `${x.BSC_PRK_HR}분 ${x.BSC_PRK_CRG.toLocaleString()}원` : "",
       };
     }).sort((a, b) => (a.km ?? 1e9) - (b.km ?? 1e9));
-    // 알림: 만차였다가 자리가 생기면, 또는 3대 이하로 줄면
-    const watch = store.get("parkWatch", {});
-    lots.forEach(l => {
-      const prev = parkPrev[l.id];
-      if (watch[l.id] && prev != null && l.free != null) {
-        if (prev === 0 && l.free > 0) notify(l.name, `빈자리가 ${l.free}대 생겼습니다`);
-        else if (prev > 3 && l.free <= 3) notify(l.name, l.free === 0 ? "만차가 되었습니다" : `곧 만차입니다 (${l.free}대 남음)`);
-      }
-      if (l.free != null) parkPrev[l.id] = l.free;
-    });
+    parkWatchCheck(lots);
     parkRender(lots);
     $("#parkFoot").innerHTML = store.get("seoulKey", "") ? "1분마다 새로고침 · " + hhmmss() : '<span class="demo-tag">샘플 5곳 (실시간)</span>';
   } catch (e) {
@@ -1337,7 +1396,7 @@ async function restInit() {
   }
 }
 
-/* ---------- 서울 버스 실시간 위치 ---------- */
+/* ---------- 버스 실시간 위치 (서울은 서울시 API, 그 밖은 TAGO) ---------- */
 const CONG = { 3: ["여유", "#16a34a"], 4: ["보통", "#d97706"], 5: ["혼잡", "#dc2626"], 6: ["매우 혼잡", "#dc2626"] };
 let bmap = null, bmLayer = null, bmLine = null, bmTimer = null, bmPathFor = null;
 const bmMsg = t => { $("#bmMsg").hidden = !t; $("#bmMsg").innerHTML = t || ""; };
@@ -1376,42 +1435,69 @@ async function bmTick() {
   if (!route) { $("#bmSub").textContent = "노선 번호로 검색해 지도에서 버스를 따라가 보세요"; return; }
   $("#bmSub").textContent = `${route.name}번 · ${route.from} ↔ ${route.to}`;
   try {
-    if (bmPathFor !== route.id) {
-      try {
-        const path = await seoulApi("busRouteInfo/getRoutePath", { busRouteId: route.id });
-        bmPath(path.map(p => [+p.gpsY, +p.gpsX]).filter(p => p[0] && p[1]), route.id);
-      } catch {} // 노선 모양을 못 받아도 버스 위치는 보여 준다
+    let buses;
+    if (!route.city || route.city === "seoul") {
+      if (bmPathFor !== route.id) {
+        try {
+          const path = await seoulApi("busRouteInfo/getRoutePath", { busRouteId: route.id });
+          bmPath(path.map(p => [+p.gpsY, +p.gpsX]).filter(p => p[0] && p[1]), route.id);
+        } catch {} // 노선 모양을 못 받아도 버스 위치는 보여 준다
+      }
+      buses = (await seoulApi("buspos/getBusPosByRtid", { busRouteId: route.id })).map(b => {
+        const c = CONG[+b.congetion];
+        return { lat: +(b.gpsY || b.tmY), lng: +(b.gpsX || b.tmX), color: c ? c[1] : "#2563eb",
+          label: [b.plainNo, c && c[0], String(b.busType) === "1" ? "저상" : ""].filter(Boolean).join(" · ") };
+      });
+    } else { // TAGO: 노선 모양은 경유 정류장을 순서대로 이어 그린다. 혼잡도는 없다
+      const q = { cityCode: route.city, routeId: route.id, pageNo: 1, _type: "json" };
+      if (bmPathFor !== route.id) {
+        try {
+          const st = items(await api("1613000/BusRouteInfoInqireService/getRouteAcctoThrghSttnList", { ...q, numOfRows: 500 })).sort((x, y) => x.nodeord - y.nodeord);
+          bmPath(st.map(p => [+p.gpslati, +p.gpslong]).filter(p => p[0] > 30 && p[1] > 120), route.id);
+        } catch {}
+      }
+      buses = items(await api("1613000/BusLcInfoInqireService/getRouteAcctoBusLcList", { ...q, numOfRows: 100 }))
+        .map(b => ({ lat: +b.gpslati, lng: +b.gpslong, color: "#2563eb", label: [b.vehicleno, b.nodenm].filter(Boolean).join(" · ") }));
     }
-    const list = await seoulApi("buspos/getBusPosByRtid", { busRouteId: route.id });
-    const buses = list.map(b => {
-      const c = CONG[+b.congetion];
-      return { lat: +(b.gpsY || b.tmY), lng: +(b.gpsX || b.tmX), color: c ? c[1] : "#2563eb",
-        label: [b.plainNo, c && c[0], String(b.busType) === "1" ? "저상" : ""].filter(Boolean).join(" · ") };
-    }).filter(b => b.lat > 30 && b.lng > 120);
+    buses = buses.filter(b => b.lat > 30 && b.lng > 120);
     bmDraw(buses);
     if (bmPathFor !== route.id && buses.length) { bmap.fitBounds(L.latLngBounds(buses.map(b => [b.lat, b.lng])).pad(0.1)); bmPathFor = route.id; }
     bmMsg(buses.length ? "" : "지금 운행 중인 버스가 없습니다.");
-    $("#bmFoot").textContent = `운행 중 ${buses.length}대 · 15초마다 새로고침 · ${hhmmss()}`;
+    $("#bmFoot").textContent = `운행 중 ${buses.length}대 · ${bmEvery()}초마다 새로고침 · ${hhmmss()}`;
   } catch (e) { bmMsg(`<span class="err">${esc(e.message)}</span>`); }
+}
+// TAGO 는 하루 호출 한도(개발용 1만 건)를 같이 쓰므로 서울(15초)보다 느리게 갱신한다
+const bmEvery = () => { const c = store.get("busRoute", null)?.city; return c && c !== "seoul" ? 30 : 15; };
+async function bmCities() {
+  const sel = $("#bmCity"), cur = store.get("busRoute", null)?.city || sel.value || "seoul";
+  if (!hasKey() || sel.options.length > 1) { sel.value = cur; return; }
+  try {
+    sel.innerHTML = '<option value="seoul">서울특별시</option>' + (await cityList()).map(c => `<option value="${esc(c.citycode)}">${esc(c.cityname)}</option>`).join("");
+    sel.value = cur;
+  } catch {} // 목록을 못 받아도 서울은 그대로 쓸 수 있다
 }
 function bmShow() {
   clearInterval(bmTimer);
   bmPathFor = null; bmMsg("");
+  bmCities();
   bmTick();
-  bmTimer = setInterval(() => { if (!document.hidden) bmTick(); }, hasKey() ? 15000 : 3000);
+  bmTimer = setInterval(() => { if (!document.hidden) bmTick(); }, hasKey() ? bmEvery() * 1000 : 3000);
 }
 async function bmFind() {
   const q = $("#bmQ").value.trim(); if (!q) return;
   if (!hasKey()) return bmMsg("노선 검색은 공공데이터포털 인증키가 있어야 합니다. 지금은 예시 노선을 보여 드립니다.");
   bmMsg("찾는 중…"); $("#bmRes").innerHTML = "";
   try {
-    const list = (await seoulApi("busRouteInfo/getBusRouteList", { strSrch: q })).slice(0, 30);
+    const city = $("#bmCity").value || "seoul";
+    const list = city === "seoul"
+      ? (await seoulApi("busRouteInfo/getBusRouteList", { strSrch: q })).slice(0, 30).map(r => ({ city, id: r.busRouteId, name: r.busRouteNm, from: r.stStationNm, to: r.edStationNm }))
+      : items(await api("1613000/BusRouteInfoInqireService/getRouteNoList", { cityCode: city, routeNo: q, numOfRows: 30, pageNo: 1, _type: "json" }))
+          .map(r => ({ city, id: r.routeid, name: String(r.routeno), from: r.startnodenm || "", to: r.endnodenm || "" }));
     bmMsg(list.length ? "" : "검색 결과가 없습니다.");
-    $("#bmRes").innerHTML = list.map((r, i) => `<button class="btn" data-i="${i}">${esc(r.busRouteNm)}<small>${esc(r.stStationNm)} ↔ ${esc(r.edStationNm)}</small></button>`).join("");
+    $("#bmRes").innerHTML = list.map((r, i) => `<button class="btn" data-i="${i}">${esc(r.name)}<small>${esc(r.from)} ↔ ${esc(r.to)}</small></button>`).join("");
     $("#bmRes").onclick = ev => {
       const b = ev.target.closest("button"); if (!b) return;
-      const r = list[+b.dataset.i];
-      store.set("busRoute", { id: r.busRouteId, name: r.busRouteNm, from: r.stStationNm, to: r.edStationNm });
+      store.set("busRoute", list[+b.dataset.i]);
       $("#bmRes").innerHTML = "";
       bmShow();
     };
@@ -1517,13 +1603,14 @@ async function geocode(addr, kind) {
 // 내 위치가 속한 시도·시군구 이름 (OpenStreetMap 역지오코딩)
 async function myRegion() {
   const loc = getLoc(), k = loc.lat.toFixed(3) + "," + loc.lng.toFixed(3), c = store.get("region", null);
-  if (c && c.k === k) return c;
+  if (c && c.k === k && c.full != null) return c;
   const r = await fetch("https://nominatim.openstreetmap.org/reverse?" + new URLSearchParams({ lat: loc.lat, lon: loc.lng, format: "jsonv2", zoom: 14, "accept-language": "ko" }));
   const a = (await r.json()).address || {};
   const metro = a.city && /특별시|광역시|특별자치시/.test(a.city);
   const sido = metro ? a.city : (a.province || a.state || a.city || "");
   const sgg = a.borough || a.county || (!metro ? a.city : "") || "";
-  const v = { k, sido, sgg, label: [sido, sgg].filter(Boolean).join(" ") };
+  const v = { k, sido, sgg, label: [sido, sgg].filter(Boolean).join(" "),
+    full: [sido, !metro && a.city && a.city !== sgg ? a.city : "", sgg].filter(Boolean).join(" ") }; // 예: 경기도 수원시 영통구
   store.set("region", v);
   return v;
 }
@@ -1602,6 +1689,36 @@ function goDepart() { const [h, m] = goCfg().time.split(":").map(Number), d = ne
 function speak(text) {
   try { if (!("speechSynthesis" in window)) return; speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.lang = "ko-KR"; speechSynthesis.speak(u); } catch {}
 }
+// 수도권 밖(부산·대구·광주·대전)은 실시간 도착 정보가 없어 TAGO 역별 시간표에서 다음 열차를 찾는다. 공휴일은 구분하지 못한다
+async function subwayTimetable(st) {
+  const d = new Date(), ck = st + "|" + ymd(d);
+  let c = store.get("subTT", null);
+  if (!c || c.k !== ck) { // 하루에 한 번만 받는다
+    let stns = items(await api("1613000/SubwayInfo/GetKwrdFndSubwaySttnList", { subwayStationName: st, numOfRows: 30, pageNo: 1, _type: "json" }))
+      .filter(x => { const n = String(x.subwayStationName); return n === st || n.startsWith(st + "("); }); // 「시청(연제)」처럼 괄호가 붙은 이름도 받는다
+    // 같은 이름의 역이 여러 도시에 있으면 내 지역 것만. 노선 이름에는 도시가 없어 역 ID 머리글자로 가른다(부산 MTRBS·대전 MTRDJ·서울 MTRS1 확인, 대구·광주는 추정)
+    const pre = { 부산: "MTRBS", 대구: "MTRDG", 광주: "MTRGJ", 대전: "MTRDJ", 서울: "MTRS1" }[(store.get("region", null)?.sido || "").slice(0, 2)];
+    const mine = pre ? stns.filter(x => String(x.subwayStationId).startsWith(pre)) : [];
+    if (mine.length) stns = mine;
+    const dtype = d.getDay() === 0 ? "03" : d.getDay() === 6 ? "02" : "01", rows = [];
+    for (const x of stns.slice(0, 3)) for (const ud of ["U", "D"]) {
+      const t = items(await api("1613000/SubwayInfo/GetSubwaySttnAcctoSchdulList", { subwayStationId: x.subwayStationId, dailyTypeCode: dtype, upDownTypeCode: ud, numOfRows: 600, pageNo: 1, _type: "json" }))
+        .map(v => [String(v.depTime ?? v.arrTime ?? "").padStart(6, "0").slice(0, 4), String(v.endSubwayStationNm || "")]).filter(v => /^[0-2]\d[0-5]\d$/.test(v[0])).map(v => [v[0] < "0300" ? String(+v[0] + 2400) : v[0], v[1]]).sort(); // 자정 넘긴 막차는 24시대로 본다
+      if (t.length) rows.push({ line: String(x.subwayRouteName || "지하철"), t });
+    }
+    c = { k: ck, rows };
+    if (rows.length) try { store.set("subTT", c); } catch {}
+  }
+  const nowMin = (d.getHours() < 3 ? d.getHours() + 24 : d.getHours()) * 60 + d.getMinutes(), list = [];
+  c.rows.forEach(r => {
+    let base = nowMin, i = r.t.findIndex(v => +v[0].slice(0, 2) * 60 + +v[0].slice(2) >= base);
+    if (i < 0 && d.getHours() < 3) { base -= 1440; i = 0; } // 막차가 끝난 새벽에는 첫차를 보여 준다
+    if (i < 0) return;
+    const [t, dest] = r.t[i], mins = +t.slice(0, 2) * 60 + +t.slice(2) - base, clock = String(+t.slice(0, 2) % 24).padStart(2, "0") + ":" + t.slice(2);
+    list.push({ line: [r.line, "#475569"], dest: dest ? dest + "행" : "", msg: mins <= 0 ? "곧 출발" : mins < 60 ? `${mins}분 후 (${clock})` : `${clock} 출발`, last: i === r.t.length - 1 });
+  });
+  return { st, list, tt: true };
+}
 async function subwayFetch() {
   const key = store.get("subwayKey", ""), st = key ? goCfg().station.replace(/역$/, "").trim() : "서울";
   if (!st) return { st: "", list: [] };
@@ -1610,7 +1727,7 @@ async function subwayFetch() {
   catch { throw new Error(location.protocol === "https:" ? "지하철 API는 http 전용이라 http://localhost 로 열어야 합니다." : "지하철 서버에 연결하지 못했습니다."); }
   const j = await r.json();
   if (!j.realtimeArrivalList) {
-    if (j.code === "INFO-200") return { st, list: [] };
+    if (j.code === "INFO-200") return hasKey() ? subwayTimetable(st).catch(e => ({ st, list: [], note: e.message })) : { st, list: [] };
     throw new Error(j.message || j.errorMessage?.message || "지하철 정보를 받지 못했습니다.");
   }
   const seen = new Set(), list = [];
@@ -1635,11 +1752,11 @@ async function goTick(announce) {
   const [sub, bus] = await Promise.all([subwayFetch().catch(e => ({ err: e.message })), busFetch().catch(e => ({ err: e.message }))]);
   const seen = new Set(), buses = (bus.list || []).sort((a, b) => a.arrtime - b.arrtime).filter(b => !seen.has(String(b.routeno)) && seen.add(String(b.routeno))).slice(0, 3);
   const busMin = b => b.arrtime < 90 ? "곧 도착" : Math.floor(b.arrtime / 60) + "분";
-  let h = `<h3 class="mini">지하철${sub.st ? " · " + esc(sub.st) + "역" : ""}${!store.get("subwayKey", "") ? ' <span class="demo-tag">샘플(서울역)</span>' : ""}</h3>`;
+  let h = `<h3 class="mini">지하철${sub.st ? " · " + esc(sub.st) + "역" : ""}${!store.get("subwayKey", "") ? ' <span class="demo-tag">샘플(서울역)</span>' : sub.tt ? ' <span class="demo-tag">시간표 기준</span>' : ""}</h3>`;
   if (sub.err) h += `<div class="err">${esc(sub.err)}</div>`;
   else if (!sub.st) h += '<div class="muted">왼쪽에 지하철역 이름을 입력해 주세요.</div>';
   else h += sub.list.map(t => `<div class="prow"><span class="linechip" style="background:${t.line[1]}">${t.line[0]}</span>
-      <div class="nm" style="font-weight:500">${esc(t.dest)}${t.last ? '<span class="last">막차</span>' : ""}</div><div class="go-eta">${esc(t.msg)}</div></div>`).join("") || '<div class="muted">도착 예정 열차가 없습니다.</div>';
+      <div class="nm" style="font-weight:500">${esc(t.dest)}${t.last ? '<span class="last">막차</span>' : ""}</div><div class="go-eta">${esc(t.msg)}</div></div>`).join("") || `<div class="muted">도착 예정 열차가 없습니다.${sub.note ? " (시간표 조회: " + esc(sub.note) + ")" : ""}</div>`;
   h += `<h3 class="mini">버스${bus.name ? " · " + esc(bus.name) : ""}</h3>`;
   if (bus.err) h += `<div class="err">${esc(bus.err)}</div>`;
   else if (!bus.name) h += '<div class="muted">아래 버스 전광판에서 정류장을 먼저 골라 주세요.</div>';

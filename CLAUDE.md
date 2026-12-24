@@ -6,6 +6,7 @@
 
 - `index.html` — 화면 전부(HTML·CSS·JS). 차트는 직접 그린 SVG, 지도는 Leaflet 1.9.4 + OSM 타일, 좌표 변환은 proj4 (둘 다 unpkg CDN).
 - `server.py` — 표준 라이브러리만 쓰는 로컬 서버. 정적 파일 서빙 + API 중계(`/proxy/<이름>/…`, 허용 목록 `UPSTREAM` 밖은 404) + `/keys.json`(키 있음/없음만). 포트는 `PORT` 환경 변수로 바꿀 수 있다.
+- `보드 실행.bat` — Windows 바로실행(더블클릭 → `mjkey run -- python server.py` + 브라우저 열기). 8765 에 이미 새 서버가 있으면 브라우저만 열고, `/keys.json` 이 없는 예전 서버면 안내만 한다. UTF-8·CRLF, `chcp 65001`.
 - `.mjkey` — `mjkey run` 이 넣어 줄 키 이름 목록(값 없음, 커밋함).
 - `.claude/launch.json` — 미리보기 서버(`mjkey run -- python server.py`, 이름 `board`, 포트 8765).
 
@@ -46,6 +47,10 @@
 | 주소 검색 | `https://nominatim.openstreetmap.org/search` | 위치 설정 대화상자에서만, 키 없음 |
 | 서울 노선 검색·경로 | `http://ws.bus.go.kr/api/rest/busRouteInfo/getBusRouteList`·`getRoutePath` | `strSrch` / `busRouteId` |
 | 서울 버스 위치 | `http://ws.bus.go.kr/api/rest/buspos/getBusPosByRtid` | `busRouteId`, `gpsX/gpsY`, `congetion`(3 여유~6 매우혼잡), 15초 주기 |
+| TAGO 노선 검색·경유 정류장 | `1613000/BusRouteInfoInqireService/getRouteNoList`·`getRouteAcctoThrghSttnList` | 버스 위치 카드의 서울 외 도시. `cityCode`+`routeNo` / `routeId`. 노선 모양은 정류장(`gpslati`·`gpslong`, `nodeord` 순)을 이어 그림 |
+| TAGO 버스 위치 | `1613000/BusLcInfoInqireService/getRouteAcctoBusLcList` | `cityCode`·`routeId`, 30초 주기, 혼잡도 없음 |
+| 전국 주차(서울 외) | `B553881/Parking_v1/PrkSttusInfo_v1`·`PrkOprInfo_v1`·`PrkRealtimeInfo_v1` | `format=2`(JSON)·`sigunguCd`(5자리). 응답은 `{resultCode,totalCount,<오퍼레이션명>:[…]}`. 시설·요금은 7일 저장(`board.prkLots`), 실시간만 1분마다 |
+| TAGO 지하철 시간표 | `1613000/SubwayInfo/GetKwrdFndSubwaySttnList`·`GetSubwaySttnAcctoSchdulList` | 오퍼레이션 이름이 대문자 G 로 시작. 실시간이 없는 역(수도권 밖)의 대체. 하루 한 번 받아 `board.subTT` 에 저장 |
 | 문화행사 | `B553457/cultureinfo/period2` | XML, `PageNo`·`numOfrows`·`from`·`to`(YYYYMMDD). 포털 문서를 못 열어 항목명은 기억에 의존(미검증) |
 | 법정동코드 | `1741000/StanReginCd/getStanReginCdList` | `type=json`, `locatadd_nm`, `region_cd` 앞 5자리=시군구·뒤 5자리=법정동 |
 | 건축인허가 | `1613000/ArchPmsHubService/getApBasisOulnInfo` | `sigunguCd`·`bjdongCd` 둘 다 필수, `startDate`·`endDate`, 좌표 없음 |
@@ -80,7 +85,12 @@
 - 지하철 「지연」 여부는 이 API 에 없다. 막차(`lstcarAt`)와 다음 열차 안내만 한다.
 - 음성 안내(SpeechSynthesis)는 탭을 한 번이라도 클릭한 뒤에만 소리가 난다. 자동 안내는 페이지가 열려 있을 때만 동작.
 - 아이 이름은 `KID` 상수(그림책·놀이터 카드 제목).
-- 주차는 서울만 된다. 전국용 「한국교통안전공단_주차정보 제공 API」(문서상 `B553881/Parking_v1/PrkSttusInfo·PrkOprInfo·PrkRealtimeInfo`)는 2026-12-24 기준 키 없이 부르면 "서비스 없음(12)"이 와서 붙이지 못했다. 실제 키로 되는지 확인되면 버스처럼 지역 분기로 추가.
+- 서울 밖 확대(2026-12-25): 버스 위치는 도시 선택으로 TAGO 분기, 주차는 내 위치(`myRegion()`)가 서울이 아니면 한국교통안전공단 API, 지하철은 실시간 결과가 없으면 TAGO 시간표. 4개 API(TAGO 버스위치·버스노선·지하철정보, 교통안전공단 주차정보)를 활용신청했고(즉시 승인) 실제 응답으로 확인했다: 수원 13-4번 버스 위치, 수원 주차 실시간 60곳, 부산 서면역 시간표.
+- 교통안전공단 주차: 시설정보에는 민영·부설까지 다 들어 있다(수원 약 5,600곳). 공영(`prk_manage_agent_nm`)이거나 실시간이 있는 곳만 보여 준다. 실시간 제공은 지역 차이가 크다(수원 60곳, 부산진구 0곳). 운영정보의 기본요금 0원은 미입력인 곳이 많아 "무료"로 쓰지 않는다. 숫자도 문자열로 온다.
+- TAGO 지하철: 노선 이름(`subwayRouteName`)에 도시가 없다("1호선"). 같은 이름의 역은 역 ID 머리글자(부산 `MTRBS`, 대전 `MTRDJ`, 서울 `MTRS1` 확인 / 대구 `MTRDG`·광주 `MTRGJ` 는 추정)로 내 지역 것만 고른다. 자정 넘긴 열차는 `00xx` 로 와서 24시대로 바꿔 정렬한다.
+- 교통안전공단 주차 API 주소는 오퍼레이션 뒤에도 `_v1` 이 붙는다(`Parking_v1/PrkSttusInfo_v1`). `_v1` 이 없으면 "서비스 없음".
+- 구가 있는 시(수원·성남·고양 등)는 시군구 코드가 구마다 다르고 Nominatim 이 구를 안 줄 때가 있다. `sggCodes()` 가 법정동코드 API 로 그 시의 구 코드를 모두 모아 구마다 부른다(`myRegion().full`).
+- TAGO 지하철 시간표는 평일·토·일(`dailyTypeCode` 01·02·03)만 구분한다. 공휴일은 평일 시간표로 나온다.
 - 서울 열린데이터광장은 오류를 JSON 요청에도 XML 로 준다(`<RESULT><MESSAGE>`).
 - 도로공사 API 는 User-Agent 없는 요청(curl 기본)에 400 을 준다. 브라우저에서는 문제없다.
 - 도로공사 원본 좌표에 오류가 있다(예: 홍천(양양)휴게소가 부산 좌표). 원본 문제라 그대로 둔다.
