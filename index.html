@@ -272,6 +272,10 @@
     <a href="#go">출발 전 안내</a><a href="#bus">버스 전광판</a><a href="#park">주차장</a><a href="#gas">주유소</a><a href="#tour">여행지</a><a href="#apt">실거래가</a><a href="#rest">휴게소</a><a href="#bm">버스 위치</a><a href="#cul">문화행사</a><a href="#arch">새 건물</a><a href="#gp">착한가격</a><a href="#cctv">CCTV</a><a href="#book">그림책</a><a href="#play">놀이터</a><a href="#na">국회</a><a href="#rcp">레시피</a>
   </nav>
 
+  <div class="notice" id="httpsNote" hidden>
+    <span>이 주소(https)에서는 <b>서울 버스 · 주차장 · 지하철 · 주유소</b> 카드와 건축인허가 지도 표시가 동작하지 않습니다. 전부 쓰려면 PC에서 <b>python server.py</b>로 실행해 http://localhost:8765 로 여세요.</span>
+  </div>
+
   <div class="notice" id="notice" hidden>
     <span>인증키가 없는 카드는 <b>예시 데이터</b>로 보입니다. 인증키를 넣으면 실제 데이터로 바뀝니다.</span>
     <button class="btn" id="openKey2">인증키 넣기</button>
@@ -1954,6 +1958,7 @@ $("#rcpIng").onkeydown = e => { if (e.key === "Enter") rcpShow(); };
 /* ---------- 시작 ---------- */
 function start() {
   $("#notice").hidden = hasKey();
+  $("#httpsNote").hidden = location.protocol !== "https:";
   aptData = null;
   $("#busFoot").textContent = ""; $("#tourFoot").textContent = ""; $("#aptFoot").textContent = "";
   $("#locLabel").textContent = getLoc().label;

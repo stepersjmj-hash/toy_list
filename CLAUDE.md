@@ -74,7 +74,10 @@
 
 ## 저장소·관례
 
-- GitHub: `stepersjmj-hash/toy_list` (비공개), 기본 브랜치 `main`. 배포 없음 — 내 PC 에서 `python server.py` 로 쓴다.
+- GitHub: `stepersjmj-hash/toy_list` (공개), 기본 브랜치 `main`.
+- 배포: GitHub Pages — `main` 브랜치 루트를 그대로 서빙. `main` 에 푸시하면 1~2분 뒤 https://stepersjmj-hash.github.io/toy_list/ 에 반영된다(별도 빌드 없음).
+- Pages 는 https 라서 http 전용 API(서울 버스·주차·지하철)와 `/proxy/…`(주유소·브이월드)가 동작하지 않는다. 화면 상단 `#httpsNote` 로 안내한다. 전체 기능은 `python server.py` 로 쓴다.
+- 공개 저장소이므로 인증키·내부 주소·개인정보를 넣지 않는다.
 - 커밋 메시지는 한글 한 줄 요약(무엇을 추가·수정했는지).
 - 사용자용 설명은 `README.md`. 카드·키·실행 방법이 바뀌면 함께 고친다.
 - 인증키는 어떤 파일에도 넣지 않는다(코드에 있는 `sample`·`test` 는 각 기관의 공개 샘플 키).
