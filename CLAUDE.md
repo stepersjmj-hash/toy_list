@@ -1,0 +1,84 @@
+# 우리 동네 보드
+
+공공 API 카드 16개(출발 전 안내, 버스 도착, 주차장 빈자리, 최저가 주유소, 랜덤 여행지, 실거래가, 휴게소 맛집, 서울 버스 위치, 문화행사, 건축인허가, 착한가격업소 도장깨기, 교통 CCTV, 그림책, 놀이터, 국회 추적기, 레시피)을 카드로 보여주는 한 페이지짜리 웹페이지.
+
+## 구성
+
+- `index.html` — 화면 전부(HTML·CSS·JS). 차트는 직접 그린 SVG, 지도는 Leaflet 1.9.4 + OSM 타일, 좌표 변환은 proj4 (둘 다 unpkg CDN).
+- `server.py` — 표준 라이브러리만 쓰는 로컬 서버. 정적 파일 서빙 + 오피넷·브이월드 중계(`/proxy/opinet/…`, `/proxy/vworld/…`). 허용 목록(`ALLOW`) 밖은 404.
+- `.claude/launch.json` — 미리보기 서버(`python server.py`, 이름 `board`, 포트 8765).
+
+## 실행
+
+`python server.py` 후 http://localhost:8765 로 연다. 주유소 카드만 `server.py` 가 꼭 필요하고(오피넷이 CORS 미허용), 나머지는 아무 정적 서버로도 된다.
+인증키가 없는 카드는 예시(샘플) 데이터로 동작한다. 키는 `KEY_FIELDS` 에 모여 있다: 공공데이터포털(`key`), 서울 열린데이터광장(`seoulKey`), 서울 실시간 지하철(`subwayKey`, 일반 키와 별개), 오피넷(`opinetKey`), 브이월드(`vworldKey`), ITS(`itsKey`), 정보나루(`libKey`), 열린국회정보(`naKey`, 선택), 식품안전나라(`foodKey`, 선택). 모두 localStorage 의 `board.` 접두어. 휴게소는 키 `test` 로 된다.
+
+## 데이터 소스 (경로만 적힌 것은 `https://apis.data.go.kr/`, 브라우저 직접 호출 — CORS 허용 확인함)
+
+| 카드 | 경로 | 비고 |
+|---|---|---|
+| 버스 도시코드 | `1613000/BusSttnInfoInqireService/getCtyCodeList` | JSON(`_type=json`) |
+| 버스 정류장 검색 | `1613000/BusSttnInfoInqireService/getSttnNoList` | `cityCode`, `nodeNm` |
+| 버스 도착 | `1613000/ArvlInfoInqireService/getSttnAcctoArvlPrearngeInfoList` | `cityCode`, `nodeId`, `arrtime` 은 초 |
+| 서울 버스 정류장 검색 | `http://ws.bus.go.kr/api/rest/stationinfo/getStationByName` | `stSrch`, `resultType=json`, 다른 호스트·http 전용 |
+| 서울 버스 도착 | `http://ws.bus.go.kr/api/rest/stationinfo/getStationByUid` | `arsId`, `arrmsg1/2`·`traTime1/2` |
+| 여행지 | `B551011/KorService2/areaBasedList2` | KorService1 은 폐지됨(400) |
+| 주차 실시간 | `http://openapi.seoul.go.kr:8088/{키}/json/GetParkingInfo/1/1000/` | 서울 시영주차장 약 120곳, 좌표 없음, http 전용. 키 `sample` 은 1~5건만 |
+| 주차장 좌표 | `…/GetParkInfo/{from}/{to}/` | `LAT`·`LOT`(0 인 곳 있음), `PKLT_CD` 로 조인, 7일 캐시 |
+| 주유소 | `https://www.opinet.co.kr/api/aroundAll.do` | `code`(키)·`x`·`y`(KATEC)·`radius`(≤5000)·`prodcd`·`sort=1`·`out=json`. CORS 없음 → `server.py` 중계 |
+| 휴게소 위치 | `https://data.ex.co.kr/openapi/locationinfo/locationinfoRest` | `key=test&type=json`, 페이지당 최대 99건, `pageSize` 가 전체 페이지 수 |
+| 휴게소 대표음식 | `https://data.ex.co.kr/openapi/restinfo/restBestfoodList` | `bestfoodyn=Y` 로 거름, `stdRestCd` 로 위치와 조인, 24시간 캐시 |
+| 주소 검색 | `https://nominatim.openstreetmap.org/search` | 위치 설정 대화상자에서만, 키 없음 |
+| 서울 노선 검색·경로 | `http://ws.bus.go.kr/api/rest/busRouteInfo/getBusRouteList`·`getRoutePath` | `strSrch` / `busRouteId` |
+| 서울 버스 위치 | `http://ws.bus.go.kr/api/rest/buspos/getBusPosByRtid` | `busRouteId`, `gpsX/gpsY`, `congetion`(3 여유~6 매우혼잡), 15초 주기 |
+| 문화행사 | `B553457/cultureinfo/period2` | XML, `PageNo`·`numOfrows`·`from`·`to`(YYYYMMDD). 포털 문서를 못 열어 항목명은 기억에 의존(미검증) |
+| 법정동코드 | `1741000/StanReginCd/getStanReginCdList` | `type=json`, `locatadd_nm`, `region_cd` 앞 5자리=시군구·뒤 5자리=법정동 |
+| 건축인허가 | `1613000/ArchPmsHubService/getApBasisOulnInfo` | `sigunguCd`·`bjdongCd` 둘 다 필수, `startDate`·`endDate`, 좌표 없음 |
+| 주소→좌표 | `https://api.vworld.kr/req/address` | `request=getCoord&type=PARCEL`, `server.py` 중계, 결과는 `board.geo` 에 캐시 |
+| 지하철 도착 | `http://swopenAPI.seoul.go.kr/api/subway/{키}/json/realtimeStationArrival/0/30/{역명}` | `arvlMsg2`, `lstcarAt`(1=막차). 키 `sample` 은 「서울」역 5건만. 하루 호출 한도가 작아 출발 20분 전부터만 1분 주기로 갱신 |
+| 착한가격업소 | `https://api.odcloud.kr/api/3045247/v1/uddi:0d236000-…` (`GP_URL`) | 한글 필드(업소명·주소·업종·메뉴1·가격1), 좌표 없음, 필터 없음 → 전국 약 1.3만 건을 받아 내 시군구만 남김. uddi 는 분기 갱신 때 바뀔 수 있음 |
+| 교통 CCTV | `https://openapi.its.go.kr:9443/cctvInfo` | `apiKey`·`type=ex|its`·`cctvType=1`(HLS)·bbox. `getType=json` 이어도 XML 로 옴. 키 `test` 는 고정 샘플 20건(영상 401) |
+| 인기 도서 | `https://data4library.kr/api/loanItemSrch` | `authKey`·`age`(0·6·8)·`addCode=7`·`format=json` |
+| 어린이공원 | `https://api.data.go.kr/openapi/tn_pubr_public_cty_park_info_api` | 호스트가 `api.`(s 없음). `parkSe=어린이공원`, `items` 가 바로 배열. 전국분을 받아 30일 캐시(`board.kidParks`) |
+| 국회 | `https://open.assembly.go.kr/portal/openapi/{코드}` | 발의 `nzmimeepazxkubdpn`(`PROPOSER`), 표결 안건 `ncocpgfiaoituanbr`, 의원별 표결 `nojepdqqaweusdfbi`(`BILL_ID`+`HG_NM`). 키 없으면 5건까지. `AGE` 는 `NA_AGE=22` |
+| 레시피 | `https://openapi.foodsafetykorea.go.kr/api/{키}/COOKRCP01/json/1/100/RCP_PARTS_DTLS=재료` | 키 `sample` 은 5건. 사진은 장당 100KB 이상이라 늦게 뜬다 |
+| 역지오코딩 | `https://nominatim.openstreetmap.org/reverse` | `myRegion()` — 내 위치의 시도·시군구 이름 |
+| 실거래가 | `1613000/RTMSDataSvcAptTrade/getRTMSDataSvcAptTrade` | XML 전용, `LAWD_CD`(5자리)·`DEAL_YMD` |
+
+인증키는 사용자가 페이지의 "인증키 설정"에 직접 넣고 localStorage(`board.key`)에만 저장한다. 코드·문서에 키를 넣지 않는다.
+
+## 함정
+
+- TAGO 버스 API 에는 서울이 없다. 도시 선택이 `seoul` 이면 서울시 API(`seoulApi`)로 분기하고, `seoulArrivals()` 가 TAGO 와 같은 형식으로 바꿔 전광판 하나로 그린다.
+- 서울시 API(ws.bus.go.kr)는 https 가 안 된다. http://localhost 에서는 되지만 https 로 배포하면 혼합 콘텐츠로 막히므로 프록시가 필요하다.
+- 서울시 API 응답은 `msgHeader.headerCd` 가 "0" 이면 정상, "4" 는 결과 없음.
+- 응답의 `items` 는 결과가 없으면 빈 문자열, 1건이면 배열이 아닌 객체로 온다 — `items()` 헬퍼로 정규화.
+- 실거래가는 해제 거래(`cdealType`)를 제외하고, 이번 달은 신고 기한 때문에 건수가 적다.
+- 인증키를 URLSearchParams 로 인코딩하므로 Encoding 키가 들어오면 먼저 디코딩한다.
+- 실제 인증키로는 아직 검증하지 못했다(주소·CORS·예시 데이터 화면만 확인). 주차(샘플 키)와 휴게소는 실제 응답으로 확인했다.
+- 새 카드 3개(버스 위치·문화행사·건축인허가)는 주소가 살아 있는 것(401)과 예시 데이터 화면만 확인했다. 응답 항목명은 실제 키로 한 번 확인할 것.
+- 건축인허가 응답에는 좌표가 없다. 키 없는 Nominatim 은 한국 지번 주소를 못 찾아서(빈 결과) 브이월드 지오코더를 쓴다. 브이월드 키가 없으면 목록만 나온다.
+- 마지막 7개 카드 중 실제 응답으로 확인한 것: 지하철(샘플 키), 국회(키 없이), 레시피(샘플 키). 착한가격업소·CCTV·그림책·놀이터는 주소가 살아 있는 것과 예시 화면만 확인.
+- Git Bash 의 curl 에 한글 인자를 그대로 주면 깨져서 빈 결과가 온다. 한글이 들어가는 호출은 python urllib 로 인코딩해서 시험할 것.
+- Nominatim 은 도로명 주소는 건물 단위로 찾지만 지번 주소는 동 단위로만 찾는다(`place_rank < 26` 은 버림). 그래서 착한가격업소(도로명)는 키 없이 되고, 건축인허가(지번)는 브이월드 키가 필요하다. 1초에 1건으로 늦춰 부른다.
+- 지하철 「지연」 여부는 이 API 에 없다. 막차(`lstcarAt`)와 다음 열차 안내만 한다.
+- 음성 안내(SpeechSynthesis)는 탭을 한 번이라도 클릭한 뒤에만 소리가 난다. 자동 안내는 페이지가 열려 있을 때만 동작.
+- 아이 이름은 `KID` 상수(그림책·놀이터 카드 제목).
+- 주차는 서울만 된다. 전국용 「한국교통안전공단_주차정보 제공 API」(문서상 `B553881/Parking_v1/PrkSttusInfo·PrkOprInfo·PrkRealtimeInfo`)는 2026-12-24 기준 키 없이 부르면 "서비스 없음(12)"이 와서 붙이지 못했다. 실제 키로 되는지 확인되면 버스처럼 지역 분기로 추가.
+- 서울 열린데이터광장은 오류를 JSON 요청에도 XML 로 준다(`<RESULT><MESSAGE>`).
+- 도로공사 API 는 User-Agent 없는 요청(curl 기본)에 400 을 준다. 브라우저에서는 문제없다.
+- 도로공사 원본 좌표에 오류가 있다(예: 홍천(양양)휴게소가 부산 좌표). 원본 문제라 그대로 둔다.
+- 주차 알림은 페이지가 열려 있을 때만 동작한다(1분 주기 폴링, 만차→자리 생김 / 3대 이하로 감소).
+- 내 위치는 `board.loc`(기본 서울시청). 바뀌면 `locChanged()` 가 주차·주유소·휴게소를 다시 그린다.
+- 공개 배포(GitHub Pages 등) 시 키가 브라우저에 남으므로 개인용으로만 쓰거나 프록시(Cloudflare Workers)를 둔다.
+
+## 저장소·관례
+
+- GitHub: `stepersjmj-hash/toy_list` (비공개), 기본 브랜치 `main`. 배포 없음 — 내 PC 에서 `python server.py` 로 쓴다.
+- 커밋 메시지는 한글 한 줄 요약(무엇을 추가·수정했는지).
+- 사용자용 설명은 `README.md`. 카드·키·실행 방법이 바뀌면 함께 고친다.
+- 인증키는 어떤 파일에도 넣지 않는다(코드에 있는 `sample`·`test` 는 각 기관의 공개 샘플 키).
+
+## 관련 저장소
+
+- `mjmap` — 같은 오피넷 주유소 API 를 Python 프록시(`proxy.py`, 키를 서버 `.env` 에 보관, KATEC 변환 `coordinates.py`)로 쓰는 지도 프로젝트. 이 보드를 외부에 배포하게 되면 그쪽 프록시·NAS 배포 방식을 재사용할 수 있다.

@@ -1,0 +1,1976 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>우리 동네 보드</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+  :root {
+    --bg: #f3f1ec; --card: #ffffff; --ink: #1d2027; --sub: #6b7080; --line: #e6e3dc;
+    --accent: #0f766e; --accent-soft: #d9efec; --warn-bg: #fff4d6; --warn-ink: #6b4e00;
+    --bar: #cfd4dc; --shadow: 0 1px 2px rgba(20,20,30,.05), 0 8px 24px rgba(20,20,30,.06);
+    --led-bg: #14161b; --led-ink: #ffc247; --led-dim: #8d94a3; --led-line: #262a33;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #111318; --card: #1a1d24; --ink: #eceef2; --sub: #9aa1b0; --line: #2a2e38;
+      --accent: #4fd1c5; --accent-soft: #173a38; --warn-bg: #3a3012; --warn-ink: #f3dc9a;
+      --bar: #3a404c; --shadow: 0 1px 2px rgba(0,0,0,.3), 0 8px 24px rgba(0,0,0,.25);
+      --led-bg: #0c0d11; --led-line: #20232b;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font-family: "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", system-ui, sans-serif;
+    line-height: 1.5; -webkit-font-smoothing: antialiased;
+  }
+  button, input, select { font: inherit; color: inherit; }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 28px 20px 48px; }
+
+  header.top { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin-bottom: 20px; }
+  header.top h1 { margin: 0; font-size: 26px; letter-spacing: -.02em; }
+  header.top p { margin: 2px 0 0; color: var(--sub); font-size: 14px; }
+
+  .btn {
+    border: 1px solid var(--line); background: var(--card); border-radius: 10px;
+    padding: 8px 14px; font-size: 14px; cursor: pointer; white-space: nowrap;
+  }
+  .btn:hover { border-color: var(--sub); }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  @media (prefers-color-scheme: dark) { .btn.primary { color: #06201e; } }
+  .btn.ghost { border-color: transparent; background: transparent; color: var(--sub); padding: 6px 8px; }
+  .btn.ghost:hover { color: var(--ink); }
+  .btn:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  .notice {
+    background: var(--warn-bg); color: var(--warn-ink); border-radius: 12px;
+    padding: 12px 16px; font-size: 14px; margin-bottom: 20px;
+    display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap;
+  }
+
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+  .card.wide { grid-column: 1 / -1; }
+  @media (max-width: 760px) { .grid { grid-template-columns: 1fr; } }
+
+  .card { background: var(--card); border-radius: 18px; box-shadow: var(--shadow); display: flex; flex-direction: column; min-width: 0; }
+  .card > .head { display: flex; align-items: center; gap: 12px; padding: 18px 20px 0; }
+  .card .ico { width: 38px; height: 38px; border-radius: 11px; background: var(--accent-soft); display: grid; place-items: center; font-size: 19px; flex: none; }
+  .card h2 { margin: 0; font-size: 17px; letter-spacing: -.01em; }
+  .card .head .sub { color: var(--sub); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .card .head .txt { min-width: 0; flex: 1; }
+  .card .body { padding: 16px 20px; flex: 1; }
+  .card .foot { padding: 10px 20px 14px; color: var(--sub); font-size: 12px; border-top: 1px solid var(--line); display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+  .demo-tag { background: var(--warn-bg); color: var(--warn-ink); border-radius: 6px; padding: 1px 7px; font-size: 11px; font-weight: 600; }
+  .err { color: #c2410c; font-size: 14px; padding: 8px 0; }
+  .muted { color: var(--sub); font-size: 14px; }
+
+  /* 버스 전광판 */
+  .led { background: var(--led-bg); border-radius: 14px; padding: 6px 16px; min-height: 236px; }
+  .led .row { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 14px; padding: 11px 0; border-bottom: 1px solid var(--led-line); }
+  .led .row:last-child { border-bottom: 0; }
+  .route { min-width: 58px; text-align: center; padding: 4px 10px; border-radius: 8px; color: #fff; font-weight: 700; font-size: 15px; font-variant-numeric: tabular-nums; }
+  .led .where { color: var(--led-dim); font-size: 13px; }
+  .led .next { color: var(--led-dim); font-size: 12px; }
+  .led .eta { color: var(--led-ink); font-weight: 700; font-size: 21px; font-variant-numeric: tabular-nums; text-align: right; letter-spacing: -.01em; }
+  .led .eta.soon { animation: blink 1.1s steps(2) infinite; }
+  @keyframes blink { 50% { opacity: .35; } }
+  @media (prefers-reduced-motion: reduce) { .led .eta.soon { animation: none; } }
+  .led .empty { color: var(--led-dim); text-align: center; padding: 90px 0; font-size: 14px; }
+
+  .form-row { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+  .form-row > * { min-width: 0; }
+  input[type=text], input[type=password], select {
+    border: 1px solid var(--line); background: var(--card); border-radius: 10px; padding: 8px 12px; font-size: 14px;
+  }
+  .grow { flex: 1 1 140px; }
+  .results { display: grid; gap: 6px; max-height: 210px; overflow: auto; }
+  .results button { text-align: left; }
+  .results small { color: var(--sub); margin-left: 6px; }
+
+  /* 여행지 뽑기 */
+  .place { border-radius: 14px; overflow: hidden; position: relative; aspect-ratio: 16 / 10; background: linear-gradient(135deg, #0f766e, #f59e0b); }
+  .place img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .place .cap { position: absolute; inset: auto 0 0 0; padding: 36px 16px 14px; color: #fff; background: linear-gradient(transparent, rgba(0,0,0,.72)); }
+  .place .cap b { display: block; font-size: 20px; letter-spacing: -.01em; }
+  .place .cap span { font-size: 13px; opacity: .9; }
+  .place .chip { position: absolute; top: 12px; left: 12px; background: rgba(0,0,0,.55); color: #fff; border-radius: 999px; padding: 3px 10px; font-size: 12px; }
+  .place.rolling { filter: saturate(.4) blur(1px); transition: filter .15s; }
+  .links { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+  .links a { color: var(--accent); font-size: 14px; text-decoration: none; border: 1px solid var(--line); border-radius: 10px; padding: 6px 12px; }
+  .links a:hover { border-color: var(--accent); }
+
+  /* 실거래가 */
+  .tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 14px; }
+  .tile { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; min-width: 0; }
+  .tile .k { color: var(--sub); font-size: 12px; }
+  .tile .v { font-size: 22px; font-weight: 700; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+  .up { color: #dc2626; } .down { color: #2563eb; }
+  @media (max-width: 520px) { .tiles { grid-template-columns: 1fr 1fr; } .tile:first-child { grid-column: 1 / -1; } }
+  .readout { font-size: 13px; color: var(--sub); min-height: 20px; font-variant-numeric: tabular-nums; }
+  .readout b { color: var(--ink); }
+  svg.chart { width: 100%; height: auto; display: block; }
+  svg.chart text { fill: var(--sub); font-size: 11px; font-family: inherit; }
+  svg.chart .gridline { stroke: var(--line); stroke-width: 1; }
+  svg.chart .line { fill: none; stroke: var(--accent); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
+  svg.chart .dot { fill: var(--card); stroke: var(--accent); stroke-width: 2; }
+  svg.chart .bar { fill: var(--bar); }
+  svg.chart .hit { fill: transparent; }
+  svg.chart .col.on .bar { fill: var(--accent); }
+  svg.chart .col.on .dot { fill: var(--accent); }
+  svg.chart .col.on .hit { fill: var(--accent); opacity: .06; }
+  .deals { margin: 14px 0 0; padding: 0; list-style: none; display: grid; grid-template-columns: 1fr 1fr; gap: 0 28px; font-size: 14px; }
+  .deals li { display: flex; justify-content: space-between; gap: 10px; padding: 7px 0; border-bottom: 1px solid var(--line); }
+  .deals .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .deals .nm small { color: var(--sub); }
+  .deals .pr { font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  @media (max-width: 760px) { .deals { grid-template-columns: 1fr; } }
+
+  /* 위치 표시줄 */
+  .locbar { display: flex; align-items: center; gap: 6px; font-size: 14px; color: var(--sub); margin: -8px 0 18px; flex-wrap: wrap; }
+  .locbar b { color: var(--ink); font-weight: 600; }
+
+  /* 주차장 · 주유소 공통 목록 */
+  .prow { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 12px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--line); }
+  .prow:last-child { border-bottom: 0; }
+  .prow .nm { font-weight: 600; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .prow .meta { color: var(--sub); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .meter { height: 5px; border-radius: 3px; background: var(--line); margin-top: 7px; overflow: hidden; }
+  .meter i { display: block; height: 100%; border-radius: 3px; background: var(--sub); }
+  .big { font-size: 21px; font-weight: 700; font-variant-numeric: tabular-nums; text-align: right; letter-spacing: -.01em; line-height: 1.15; }
+  .big small { display: block; font-size: 11px; font-weight: 400; color: var(--sub); letter-spacing: 0; }
+  .ok { color: #16a34a; } .mid { color: #d97706; } .bad { color: #dc2626; }
+  .meter i.ok { background: #16a34a; } .meter i.mid { background: #d97706; } .meter i.bad { background: #dc2626; }
+  .bell { border: 1px solid var(--line); background: transparent; border-radius: 10px; width: 36px; height: 36px; cursor: pointer; font-size: 15px; filter: grayscale(1); opacity: .55; }
+  .bell.on { background: var(--accent-soft); border-color: var(--accent); filter: none; opacity: 1; }
+  .toast { background: var(--accent-soft); border-radius: 10px; padding: 8px 12px; font-size: 13px; margin-bottom: 8px; }
+  .rank { width: 26px; height: 26px; border-radius: 8px; background: var(--line); display: inline-grid; place-items: center; font-size: 13px; font-weight: 700; margin-right: 10px; flex: none; }
+  .rank.top { background: var(--accent); color: #fff; }
+  .gname { display: flex; align-items: center; min-width: 0; }
+  .gname > div { min-width: 0; }
+  .diff { color: var(--sub); font-size: 12px; text-align: right; }
+
+  /* 휴게소 지도 */
+  .rest-grid { display: grid; grid-template-columns: 1.5fr 1fr; gap: 18px; }
+  @media (max-width: 760px) { .rest-grid { grid-template-columns: 1fr; } }
+  #restMap { height: 400px; border-radius: 14px; overflow: hidden; z-index: 0; background: var(--line); }
+  .rest-list { display: grid; gap: 8px; align-content: start; }
+  .rest-list button { text-align: left; border: 1px solid var(--line); background: transparent; border-radius: 12px; padding: 10px 12px; cursor: pointer; }
+  .rest-list button:hover { border-color: var(--accent); }
+  .rest-list .nm { font-weight: 600; font-size: 15px; }
+  .rest-list .food { font-size: 13px; margin-top: 2px; }
+  .rest-list .meta { color: var(--sub); font-size: 12px; }
+  .leaflet-popup-content { font-family: inherit; font-size: 13px; line-height: 1.5; }
+  .leaflet-popup-content ul { margin: 6px 0 0; padding-left: 16px; }
+  #locMap { height: 260px; border-radius: 12px; margin-top: 10px; z-index: 0; background: var(--line); }
+  dialog label { display: block; font-size: 13px; font-weight: 600; margin: 12px 0 4px; }
+  dialog label small { font-weight: 400; color: var(--sub); }
+
+  /* 버스 위치 · 건축인허가 지도 */
+  #busMap, #archMap { height: 400px; border-radius: 14px; overflow: hidden; z-index: 0; background: var(--line); }
+  .legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--sub); margin-top: 10px; }
+  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 5px; }
+  .st { font-size: 11px; border-radius: 6px; padding: 1px 7px; color: #fff; margin-left: 6px; font-weight: 600; white-space: nowrap; }
+  .scrolly { max-height: 400px; overflow: auto; }
+
+  /* 문화행사 */
+  .strip { display: flex; gap: 14px; overflow-x: auto; padding-bottom: 10px; scroll-snap-type: x proximity; }
+  .poster { flex: 0 0 164px; scroll-snap-align: start; text-decoration: none; color: inherit; min-width: 0; }
+  .poster .img { aspect-ratio: 3 / 4; border-radius: 12px; overflow: hidden; position: relative; background: linear-gradient(160deg, #6d28d9, #db2777); }
+  .poster:nth-child(3n+2) .img { background: linear-gradient(160deg, #0f766e, #2563eb); }
+  .poster:nth-child(3n) .img { background: linear-gradient(160deg, #c2410c, #f59e0b); }
+  .poster img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .poster .chip { position: absolute; top: 8px; left: 8px; background: rgba(0,0,0,.6); color: #fff; border-radius: 999px; padding: 2px 9px; font-size: 11px; }
+  .poster b { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 14px; margin-top: 8px; line-height: 1.35; }
+  .poster:hover b { color: var(--accent); }
+  .poster .meta { color: var(--sub); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  /* 바로가기 */
+  .jump { display: flex; gap: 6px; overflow-x: auto; margin: 0 0 18px; padding-bottom: 4px; }
+  .jump a { flex: none; font-size: 13px; color: var(--sub); text-decoration: none; border: 1px solid var(--line); background: var(--card); border-radius: 999px; padding: 5px 12px; }
+  .jump a:hover { color: var(--ink); border-color: var(--sub); }
+  section.card { scroll-margin-top: 12px; }
+  h3.mini { font-size: 13px; color: var(--sub); margin: 14px 0 4px; font-weight: 600; }
+  h3.mini:first-child { margin-top: 0; }
+
+  /* 출발 전 안내 */
+  .go-grid { display: grid; grid-template-columns: minmax(230px, 1fr) 2fr; gap: 24px; }
+  @media (max-width: 760px) { .go-grid { grid-template-columns: 1fr; } }
+  .go-count { font-size: 32px; font-weight: 800; letter-spacing: -.03em; line-height: 1.15; }
+  .go-set { display: grid; gap: 8px; margin-top: 14px; font-size: 14px; }
+  .go-set label { display: flex; align-items: center; gap: 8px; justify-content: space-between; }
+  .go-set input[type=text], .go-set input[type=time] { width: 150px; border: 1px solid var(--line); background: var(--card); border-radius: 10px; padding: 7px 10px; }
+  .go-lines .prow { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .linechip { min-width: 62px; text-align: center; border-radius: 8px; color: #fff; font-weight: 700; font-size: 13px; padding: 4px 8px; }
+  .last { background: #dc2626; color: #fff; border-radius: 6px; font-size: 11px; padding: 1px 6px; margin-left: 6px; font-weight: 700; }
+  .go-eta { font-weight: 700; font-size: 17px; text-align: right; white-space: nowrap; }
+
+  /* 착한가격업소 · 놀이터 */
+  #gpMap, #playMap { height: 400px; border-radius: 14px; overflow: hidden; z-index: 0; background: var(--line); }
+  .gp-item { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; cursor: pointer; }
+  .gp-item:hover { border-color: var(--accent); }
+  .gp-item.on { border-color: #16a34a; }
+  .stamp { border: 1px dashed var(--sub); border-radius: 999px; background: transparent; padding: 3px 11px; font-size: 12px; cursor: pointer; margin-top: 6px; }
+  .stamp.on { border: 1px solid #16a34a; background: #16a34a; color: #fff; }
+  .tag { font-size: 11px; background: var(--accent-soft); border-radius: 6px; padding: 1px 7px; margin-left: 6px; font-weight: 400; white-space: nowrap; }
+
+  /* CCTV */
+  .cctv-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 12px; margin-bottom: 14px; }
+  .cam { border-radius: 12px; overflow: hidden; background: #0c0d11; position: relative; aspect-ratio: 16 / 10; }
+  .cam video { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .cam span { position: absolute; left: 8px; bottom: 8px; background: rgba(0,0,0,.6); color: #fff; font-size: 12px; border-radius: 6px; padding: 2px 8px; max-width: calc(100% - 16px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .cam .ph { color: #9aa1b0; display: grid; place-items: center; height: 100%; font-size: 13px; text-align: center; padding: 12px; }
+  .cam-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 0 20px; }
+  .cam-list .prow { grid-template-columns: minmax(0, 1fr) auto; }
+
+  /* 그림책 */
+  .pick { display: flex; gap: 14px; align-items: center; background: var(--accent-soft); border-radius: 14px; padding: 14px; margin-bottom: 14px; }
+  .pick .cv { width: 72px; height: 98px; border-radius: 8px; flex: none; overflow: hidden; background: linear-gradient(160deg, #6d28d9, #db2777); }
+  .pick .cv img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .pick b { font-size: 17px; display: block; }
+
+  /* 국회 · 레시피 */
+  .vote { font-size: 12px; font-weight: 700; border-radius: 6px; padding: 2px 8px; color: #fff; white-space: nowrap; }
+  .tally { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 4px; }
+  .na-row { display: flex; justify-content: space-between; gap: 10px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
+  .na-row:last-child { border-bottom: 0; }
+  .na-row a { color: inherit; text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
+  .na-row a:hover { color: var(--accent); }
+  .na-row small { color: var(--sub); display: block; font-size: 12px; }
+  .na-row > div { min-width: 0; }
+  .rcp { border: 1px solid var(--line); border-radius: 12px; margin-bottom: 8px; overflow: hidden; }
+  .rcp summary { display: flex; gap: 12px; align-items: center; padding: 10px; cursor: pointer; list-style: none; }
+  .rcp summary::-webkit-details-marker { display: none; }
+  .rcp summary img, .rcp summary .noimg { width: 62px; height: 62px; border-radius: 10px; object-fit: cover; flex: none; background: var(--line); }
+  .rcp summary b { display: block; font-size: 15px; }
+  .rcp summary .meta { color: var(--sub); font-size: 12px; }
+  .rcp ol { margin: 0; padding: 4px 16px 10px 34px; font-size: 14px; }
+  .rcp p { margin: 0; padding: 0 14px 12px; font-size: 13px; color: var(--sub); }
+
+  dialog { max-height: 88vh; overflow: auto; }
+  dialog { border: 0; border-radius: 16px; padding: 22px; width: min(480px, calc(100vw - 32px)); background: var(--card); color: var(--ink); box-shadow: var(--shadow); }
+  dialog::backdrop { background: rgba(0,0,0,.45); }
+  dialog h3 { margin: 0 0 6px; }
+  dialog ol { padding-left: 20px; font-size: 14px; color: var(--sub); }
+  dialog input { width: 100%; }
+  dialog .acts { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div>
+      <h1>우리 동네 보드</h1>
+      <p>출퇴근 · 동네 · 아이 · 생활 정보를 공공데이터로 한눈에</p>
+    </div>
+    <button class="btn" id="openKey">인증키 설정</button>
+  </header>
+  <div class="locbar">📍 내 위치 <b id="locLabel"></b><button class="btn ghost" data-loc>위치 변경</button></div>
+
+  <nav class="jump" aria-label="카드 바로가기">
+    <a href="#go">출발 전 안내</a><a href="#bus">버스 전광판</a><a href="#park">주차장</a><a href="#gas">주유소</a><a href="#tour">여행지</a><a href="#apt">실거래가</a><a href="#rest">휴게소</a><a href="#bm">버스 위치</a><a href="#cul">문화행사</a><a href="#arch">새 건물</a><a href="#gp">착한가격</a><a href="#cctv">CCTV</a><a href="#book">그림책</a><a href="#play">놀이터</a><a href="#na">국회</a><a href="#rcp">레시피</a>
+  </nav>
+
+  <div class="notice" id="notice" hidden>
+    <span>인증키가 없는 카드는 <b>예시 데이터</b>로 보입니다. 인증키를 넣으면 실제 데이터로 바뀝니다.</span>
+    <button class="btn" id="openKey2">인증키 넣기</button>
+  </div>
+
+  <main class="grid">
+    <!-- 출발 전 안내 -->
+    <section class="card wide" id="go">
+      <div class="head">
+        <div class="ico">⏰</div>
+        <div class="txt"><h2>출발 전 안내 · 막차 경보</h2><div class="sub">집 나서기 10분 전에 다음 열차와 버스만 화면과 음성으로</div></div>
+      </div>
+      <div class="body">
+        <div class="go-grid">
+          <div>
+            <div class="go-count" id="goCount">–</div>
+            <div class="muted" id="goHint" style="font-size:13px"></div>
+            <div class="go-set">
+              <label>집 나서는 시각 <input type="time" id="goTime"></label>
+              <label>지하철역 <input type="text" id="goStation" placeholder="예: 시청"></label>
+              <label style="justify-content:flex-start"><input type="checkbox" id="goVoice"> 음성으로 읽어 주기</label>
+              <button class="btn primary" id="goNow">지금 안내 듣기</button>
+            </div>
+          </div>
+          <div class="go-lines" id="goOut"></div>
+        </div>
+      </div>
+      <div class="foot"><span>서울 열린데이터광장 실시간 지하철 도착정보 · 버스는 아래 전광판의 정류장</span><span id="goFoot"></span></div>
+    </section>
+
+    <!-- 1. 버스 전광판 -->
+    <section class="card" id="bus">
+      <div class="head">
+        <div class="ico">🚌</div>
+        <div class="txt"><h2>우리집 앞 버스 전광판</h2><div class="sub" id="busSub">정류장을 골라 주세요</div></div>
+        <button class="btn ghost" id="busChange">정류장 변경</button>
+      </div>
+      <div class="body" id="busBody"></div>
+      <div class="foot"><span id="busSrc">국토교통부(TAGO) 버스도착정보</span><span id="busFoot"></span></div>
+    </section>
+
+    <!-- 주차장 빈자리 -->
+    <section class="card" id="park">
+      <div class="head">
+        <div class="ico">🅿️</div>
+        <div class="txt"><h2>공영주차장 빈자리 알림</h2><div class="sub">내 위치에서 가까운 순 · 🔔를 켜면 알려 줍니다</div></div>
+        <button class="btn ghost" data-loc>위치 변경</button>
+      </div>
+      <div class="body" id="parkBody"></div>
+      <div class="foot"><span>서울 열린데이터광장 시영주차장 실시간 주차대수</span><span id="parkFoot"></span></div>
+    </section>
+
+    <!-- 최저가 주유소 -->
+    <section class="card" id="gas">
+      <div class="head">
+        <div class="ico">⛽</div>
+        <div class="txt"><h2>내 주변 최저가 주유소</h2><div class="sub">반경 안에서 싼 순서대로</div></div>
+        <button class="btn ghost" data-loc>위치 변경</button>
+      </div>
+      <div class="body">
+        <div class="form-row">
+          <select id="gasFuel" class="grow" aria-label="유종">
+            <option value="B027">휘발유</option><option value="D047">경유</option>
+            <option value="B034">고급휘발유</option><option value="K015">LPG</option>
+          </select>
+          <select id="gasRadius" class="grow" aria-label="반경">
+            <option value="1000">반경 1km</option><option value="3000" selected>반경 3km</option><option value="5000">반경 5km</option>
+          </select>
+        </div>
+        <div id="gasOut"></div>
+      </div>
+      <div class="foot"><span>한국석유공사 오피넷</span><span id="gasFoot"></span></div>
+    </section>
+
+    <!-- 2. 여행지 뽑기 -->
+    <section class="card" id="tour">
+      <div class="head">
+        <div class="ico">🎲</div>
+        <div class="txt"><h2>주말 랜덤 여행지 뽑기</h2><div class="sub">지역과 종류를 고르고 뽑아 보세요</div></div>
+      </div>
+      <div class="body">
+        <div class="form-row">
+          <select id="tourArea" class="grow" aria-label="지역"></select>
+          <select id="tourType" class="grow" aria-label="종류">
+            <option value="12">관광지</option><option value="14">문화시설</option>
+            <option value="28">레포츠</option><option value="39">음식점</option>
+          </select>
+          <button class="btn primary" id="tourRoll">뽑기</button>
+        </div>
+        <div id="tourOut"></div>
+      </div>
+      <div class="foot"><span>한국관광공사 국문 관광정보(TourAPI)</span><span id="tourFoot"></span></div>
+    </section>
+
+    <!-- 3. 실거래가 -->
+    <section class="card wide" id="apt">
+      <div class="head">
+        <div class="ico">🏢</div>
+        <div class="txt"><h2>우리 동네 실거래가 차트</h2><div class="sub" id="aptSub">최근 12개월 아파트 매매</div></div>
+      </div>
+      <div class="body">
+        <div class="form-row">
+          <select id="aptGu" class="grow" aria-label="시군구"></select>
+          <input type="text" id="aptCode" inputmode="numeric" maxlength="5" placeholder="법정동코드 앞 5자리" style="width:170px" aria-label="법정동코드 앞 5자리">
+          <select id="aptSize" aria-label="전용면적">
+            <option value="all">전체 면적</option><option value="s">60㎡ 이하</option>
+            <option value="m" selected>60~85㎡</option><option value="l">85㎡ 초과</option>
+          </select>
+          <button class="btn primary" id="aptGo">조회</button>
+        </div>
+        <div id="aptOut"></div>
+      </div>
+      <div class="foot"><span>국토교통부 아파트 매매 실거래가 자료</span><span id="aptFoot"></span></div>
+    </section>
+
+    <!-- 휴게소 맛집 지도 -->
+    <section class="card wide" id="rest">
+      <div class="head">
+        <div class="ico">🍜</div>
+        <div class="txt"><h2>고속도로 휴게소 맛집 지도</h2><div class="sub" id="restSub">휴게소별 대표 음식(베스트푸드)</div></div>
+        <button class="btn ghost" data-loc>위치 변경</button>
+      </div>
+      <div class="body">
+        <div class="rest-grid">
+          <div id="restMap"></div>
+          <div class="rest-list" id="restList"></div>
+        </div>
+      </div>
+      <div class="foot"><span>한국도로공사 고속도로 공공데이터 포털 · 지도 © OpenStreetMap</span><span id="restFoot"></span></div>
+    </section>
+
+    <!-- 서울 버스 실시간 위치 -->
+    <section class="card wide" id="bm">
+      <div class="head">
+        <div class="ico">🗺️</div>
+        <div class="txt"><h2>서울 버스 실시간 위치</h2><div class="sub" id="bmSub">노선 번호로 검색해 지도에서 버스를 따라가 보세요</div></div>
+      </div>
+      <div class="body">
+        <div class="form-row">
+          <input type="text" id="bmQ" class="grow" placeholder="노선 번호 (예: 472)" aria-label="노선 번호">
+          <button class="btn primary" id="bmFind">노선 검색</button>
+        </div>
+        <div class="results" id="bmRes" style="margin-bottom:10px"></div>
+        <div id="bmMsg" class="muted" style="margin-bottom:8px" hidden></div>
+        <div id="busMap"></div>
+        <div class="legend"><span><i style="background:#16a34a"></i>여유</span><span><i style="background:#d97706"></i>보통</span><span><i style="background:#dc2626"></i>혼잡</span><span><i style="background:#2563eb"></i>혼잡도 정보 없음</span></div>
+      </div>
+      <div class="foot"><span>서울특별시 버스위치정보조회 · 노선정보조회 서비스</span><span id="bmFoot"></span></div>
+    </section>
+
+    <!-- 문화행사 -->
+    <section class="card wide" id="cul">
+      <div class="head">
+        <div class="ico">🎭</div>
+        <div class="txt"><h2>한눈에 보는 문화행사</h2><div class="sub">오늘부터 2주 안의 공연 · 전시 · 행사</div></div>
+        <button class="btn ghost" data-loc>위치 변경</button>
+      </div>
+      <div class="body">
+        <div class="form-row">
+          <select id="culArea" class="grow" aria-label="지역"><option value="">전체 지역</option></select>
+          <select id="culRealm" class="grow" aria-label="분야"><option value="">전체 분야</option></select>
+          <select id="culSort" class="grow" aria-label="정렬"><option value="near">내 위치에서 가까운 순</option><option value="date">시작일 순</option></select>
+        </div>
+        <div id="culOut"></div>
+      </div>
+      <div class="foot"><span>한국문화정보원 한눈에보는문화정보조회서비스</span><span id="culFoot"></span></div>
+    </section>
+
+    <!-- 건축인허가 지도 -->
+    <section class="card wide" id="arch">
+      <div class="head">
+        <div class="ico">🏗️</div>
+        <div class="txt"><h2>우리 동네 새로 짓는 건물</h2><div class="sub" id="archSub">건축 인허가가 난 곳을 지도로</div></div>
+      </div>
+      <div class="body">
+        <div class="form-row">
+          <input type="text" id="archQ" class="grow" placeholder="시·구·동을 함께 입력 (예: 서울특별시 강남구 역삼동)" aria-label="동네 검색">
+          <select id="archYears" aria-label="기간"><option value="1">최근 1년</option><option value="2" selected>최근 2년</option><option value="3">최근 3년</option></select>
+          <button class="btn primary" id="archFind">동네 검색</button>
+        </div>
+        <div class="results" id="archRes" style="margin-bottom:10px"></div>
+        <div id="archMsg" class="muted" style="margin-bottom:8px" hidden></div>
+        <div class="rest-grid">
+          <div><div id="archMap"></div>
+            <div class="legend"><span><i style="background:#2563eb"></i>허가(착공 전)</span><span><i style="background:#e8590c"></i>공사 중</span><span><i style="background:#16a34a"></i>사용승인(완공)</span></div></div>
+          <div class="rest-list scrolly" id="archList"></div>
+        </div>
+      </div>
+      <div class="foot"><span>국토교통부 건축HUB 건축인허가정보 · 행정안전부 법정동코드 · 브이월드 주소 좌표</span><span id="archFoot"></span></div>
+    </section>
+
+    <!-- 착한가격업소 도장깨기 -->
+    <section class="card wide" id="gp">
+      <div class="head">
+        <div class="ico">🍚</div>
+        <div class="txt"><h2>착한가격업소 도장깨기</h2><div class="sub" id="gpSub">내 동네 가성비 가게를 하나씩 방문해 도장을 찍어 보세요</div></div>
+        <button class="btn ghost" data-loc>위치 변경</button>
+      </div>
+      <div class="body">
+        <div class="form-row">
+          <select id="gpKind" class="grow" aria-label="업종"><option value="">전체 업종</option></select>
+          <select id="gpFilter" class="grow" aria-label="방문 여부"><option value="">전체</option><option value="todo">아직 안 가 본 곳</option><option value="done">도장 찍은 곳</option></select>
+        </div>
+        <div id="gpMsg" class="muted" style="margin-bottom:8px" hidden></div>
+        <div class="rest-grid">
+          <div><div id="gpMap"></div>
+            <div class="legend"><span><i style="background:#e8590c"></i>아직 안 가 본 곳</span><span><i style="background:#16a34a"></i>도장 찍은 곳</span></div></div>
+          <div class="rest-list scrolly" id="gpList"></div>
+        </div>
+      </div>
+      <div class="foot"><span>행정안전부 착한가격업소 현황 · 방문 기록은 이 브라우저에만 저장</span><span id="gpFoot"></span></div>
+    </section>
+
+    <!-- 교통 CCTV -->
+    <section class="card wide" id="cctv">
+      <div class="head">
+        <div class="ico">📹</div>
+        <div class="txt"><h2>자주 가는 길 CCTV 모아보기</h2><div class="sub">★로 고른 CCTV를 한 화면에서</div></div>
+        <button class="btn ghost" data-loc>위치 변경</button>
+      </div>
+      <div class="body">
+        <div class="cctv-grid" id="cctvGrid"></div>
+        <h3 class="mini">내 위치 주변 CCTV <button class="btn ghost" id="cctvReload" style="font-size:12px">새로고침</button></h3>
+        <div class="cam-list" id="cctvList"></div>
+      </div>
+      <div class="foot"><span>국토교통부 국가교통정보센터(ITS) 교통 CCTV</span><span id="cctvFoot"></span></div>
+    </section>
+
+    <!-- 그림책 -->
+    <section class="card wide" id="book">
+      <div class="head">
+        <div class="ico">📚</div>
+        <div class="txt"><h2><span class="kid"></span> 읽어 줄 그림책</h2><div class="sub">전국 도서관에서 최근 한 달 많이 빌려 간 어린이책</div></div>
+      </div>
+      <div class="body">
+        <div class="form-row">
+          <select id="bookAge" class="grow" aria-label="연령"><option value="0">영유아 (0~5세)</option><option value="6">유아 (6~7세)</option><option value="8">초등 (8~13세)</option></select>
+          <button class="btn" id="bookAgain">다른 책 추천</button>
+        </div>
+        <div id="bookOut"></div>
+      </div>
+      <div class="foot"><span>국립중앙도서관 도서관 정보나루 인기대출도서</span><span id="bookFoot"></span></div>
+    </section>
+
+    <!-- 놀이터 -->
+    <section class="card wide" id="play">
+      <div class="head">
+        <div class="ico">🛝</div>
+        <div class="txt"><h2><span class="kid"></span>랑 갈 놀이터 찾기</h2><div class="sub">내 위치에서 가까운 어린이공원</div></div>
+        <button class="btn ghost" data-loc>위치 변경</button>
+      </div>
+      <div class="body">
+        <div class="rest-grid">
+          <div id="playMap"></div>
+          <div class="rest-list scrolly" id="playList"></div>
+        </div>
+      </div>
+      <div class="foot"><span>전국도시공원정보 표준데이터</span><span id="playFoot"></span></div>
+    </section>
+
+    <!-- 국회 -->
+    <section class="card" id="na">
+      <div class="head">
+        <div class="ico">🏛️</div>
+        <div class="txt"><h2>국회의원 표결 · 발의법안 추적기</h2><div class="sub" id="naSub">제22대 국회</div></div>
+      </div>
+      <div class="body">
+        <div class="form-row">
+          <input type="text" id="naName" class="grow" placeholder="의원 이름 (예: 홍길동)" aria-label="의원 이름">
+          <button class="btn primary" id="naGo">조회</button>
+        </div>
+        <div id="naOut"></div>
+      </div>
+      <div class="foot"><span>열린국회정보</span><span id="naFoot"></span></div>
+    </section>
+
+    <!-- 레시피 -->
+    <section class="card" id="rcp">
+      <div class="head">
+        <div class="ico">🥕</div>
+        <div class="txt"><h2>냉장고 재료로 레시피 추천</h2><div class="sub">가진 재료가 많이 들어가는 순서로</div></div>
+      </div>
+      <div class="body">
+        <div class="form-row">
+          <input type="text" id="rcpIng" class="grow" placeholder="재료를 쉼표로 (예: 두부, 계란, 대파)" aria-label="재료">
+          <button class="btn primary" id="rcpGo">추천</button>
+        </div>
+        <div id="rcpOut"></div>
+      </div>
+      <div class="foot"><span>식품의약품안전처 조리식품의 레시피 DB</span><span id="rcpFoot"></span></div>
+    </section>
+  </main>
+</div>
+
+<dialog id="keyDlg">
+  <h3>인증키 설정</h3>
+  <p class="muted" style="font-size:13px;margin:0">키가 없는 카드는 예시(샘플) 데이터로 보입니다. 휴게소 지도는 키 없이 됩니다.</p>
+
+  <label for="keyInput">공공데이터포털 <small>— 버스 · 여행지 · 실거래가 · 문화행사 · 건축인허가</small></label>
+  <input type="password" id="keyInput" placeholder="data.go.kr 일반 인증키 (Encoding·Decoding 모두 가능)" autocomplete="off">
+  <p class="muted" style="font-size:12px;margin:6px 0 0"><a href="https://www.data.go.kr" target="_blank" rel="noopener">data.go.kr</a>에서 활용신청: 「국토교통부_(TAGO)_버스도착정보」, 「국토교통부_(TAGO)_버스정류소정보」, 「서울특별시_정류소정보조회 서비스」(서울 버스), 「한국관광공사_국문 관광정보 서비스_GW」, 「국토교통부_아파트 매매 실거래가 자료」, 「서울특별시_버스위치정보조회 서비스」·「서울특별시_노선정보조회 서비스」(버스 위치 지도), 「한국문화정보원_한눈에보는문화정보조회서비스」(문화행사), 「국토교통부_건축HUB_건축인허가정보 서비스」·「행정안전부_행정표준코드_법정동코드」(건축인허가), 「행정안전부_착한가격업소 현황」(도장깨기), 「전국도시공원정보표준데이터」(놀이터)</p>
+
+  <label for="seoulKeyInput">서울 열린데이터광장 <small>— 주차장 빈자리</small></label>
+  <input type="password" id="seoulKeyInput" placeholder="data.seoul.go.kr 인증키" autocomplete="off">
+  <p class="muted" style="font-size:12px;margin:6px 0 0"><a href="https://data.seoul.go.kr" target="_blank" rel="noopener">data.seoul.go.kr</a> 로그인 후 「인증키 신청」에서 바로 발급됩니다. 없으면 샘플 5곳만 보입니다.</p>
+
+  <label for="opinetKeyInput">오피넷 <small>— 최저가 주유소</small></label>
+  <input type="password" id="opinetKeyInput" placeholder="opinet.co.kr 무료 API 키" autocomplete="off">
+  <p class="muted" style="font-size:12px;margin:6px 0 0"><a href="https://www.opinet.co.kr/user/custapi/openApiInfo.do" target="_blank" rel="noopener">오피넷 무료 API</a>에서 신청합니다(승인까지 며칠 걸릴 수 있음).</p>
+
+  <label for="vworldKeyInput">브이월드 <small>— 건축인허가를 지도에 찍을 때</small></label>
+  <input type="password" id="vworldKeyInput" placeholder="vworld.kr 인증키" autocomplete="off">
+  <p class="muted" style="font-size:12px;margin:6px 0 0"><a href="https://www.vworld.kr/dev/v4api.do" target="_blank" rel="noopener">브이월드 오픈API</a>에서 발급합니다. 없으면 인허가 목록만 보이고 지도에는 찍히지 않습니다.</p>
+
+  <label for="subwayKeyInput">서울 실시간 지하철 <small>— 출발 전 안내</small></label>
+  <input type="password" id="subwayKeyInput" placeholder="data.seoul.go.kr 「실시간 지하철 인증키」" autocomplete="off">
+  <p class="muted" style="font-size:12px;margin:6px 0 0">서울 열린데이터광장에서 일반 인증키와 <b>따로</b> 신청하는 키입니다. 없으면 샘플(서울역)만 보입니다.</p>
+
+  <label for="itsKeyInput">국가교통정보센터(ITS) <small>— 교통 CCTV</small></label>
+  <input type="password" id="itsKeyInput" placeholder="its.go.kr 오픈API 인증키" autocomplete="off">
+  <p class="muted" style="font-size:12px;margin:6px 0 0"><a href="https://www.its.go.kr/opendata/" target="_blank" rel="noopener">its.go.kr 오픈데이터</a>에서 발급합니다.</p>
+
+  <label for="libKeyInput">도서관 정보나루 <small>— 그림책</small></label>
+  <input type="password" id="libKeyInput" placeholder="data4library.kr 인증키" autocomplete="off">
+  <p class="muted" style="font-size:12px;margin:6px 0 0"><a href="https://www.data4library.kr" target="_blank" rel="noopener">data4library.kr</a> 회원가입 후 「인증키 신청」(승인 필요).</p>
+
+  <label for="naKeyInput">열린국회정보 <small>— 국회 추적기 (선택)</small></label>
+  <input type="password" id="naKeyInput" placeholder="open.assembly.go.kr 인증키" autocomplete="off">
+  <p class="muted" style="font-size:12px;margin:6px 0 0">없어도 최근 5건씩은 보입니다. <a href="https://open.assembly.go.kr" target="_blank" rel="noopener">open.assembly.go.kr</a>에서 발급하면 더 많이 보입니다.</p>
+
+  <label for="foodKeyInput">식품안전나라 <small>— 레시피 (선택)</small></label>
+  <input type="password" id="foodKeyInput" placeholder="foodsafetykorea.go.kr 인증키" autocomplete="off">
+  <p class="muted" style="font-size:12px;margin:6px 0 0">없으면 샘플 5개 안에서만 추천합니다. <a href="https://www.foodsafetykorea.go.kr/api/main.do" target="_blank" rel="noopener">식품안전나라 오픈API</a>에서 발급합니다.</p>
+
+  <p class="muted" style="font-size:12px;margin:12px 0 0">키는 이 브라우저(localStorage)에만 저장되고, 각 기관 API 호출에만 쓰입니다.</p>
+  <div class="acts">
+    <button class="btn ghost" id="keyClear">모두 지우기</button>
+    <button class="btn" id="keyCancel">닫기</button>
+    <button class="btn primary" id="keySave">저장</button>
+  </div>
+</dialog>
+
+<dialog id="locDlg">
+  <h3>내 위치 설정</h3>
+  <div class="form-row">
+    <button class="btn" id="locGps">현재 위치 사용</button>
+    <input type="text" id="locQ" class="grow" placeholder="주소·장소 검색 (예: 강남역)" aria-label="주소·장소 검색">
+    <button class="btn" id="locFind">검색</button>
+  </div>
+  <div class="results" id="locRes"></div>
+  <div id="locMap"></div>
+  <p class="muted" style="font-size:12px;margin:8px 0 0" id="locMsg"></p>
+  <div class="acts">
+    <button class="btn" id="locCancel">닫기</button>
+    <button class="btn primary" id="locSave">이 위치로 저장</button>
+  </div>
+</dialog>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://unpkg.com/proj4@2.11.0/dist/proj4.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/hls.js@1"></script>
+<script>
+"use strict";
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const store = {
+  get(k, d) { try { const v = JSON.parse(localStorage.getItem("board." + k)); return v ?? d; } catch { return d; } },
+  set(k, v) { localStorage.setItem("board." + k, JSON.stringify(v)); },
+};
+const hasKey = () => !!store.get("key", "");
+const hhmmss = () => new Date().toLocaleTimeString("ko-KR", { hour12: false });
+const DEMO = '<span class="demo-tag">예시 데이터</span>';
+
+/* ---------- 공통 API 호출 ---------- */
+async function api(path, params, type = "json") {
+  let k = store.get("key", "");
+  try { if (/%[0-9A-Fa-f]{2}/.test(k)) k = decodeURIComponent(k); } catch {}
+  const q = new URLSearchParams({ serviceKey: k, ...params });
+  let r;
+  try { r = await fetch((path.startsWith("http") ? path : "https://apis.data.go.kr/" + path) + "?" + q); }
+  catch { throw new Error("서버에 연결하지 못했습니다. 잠시 뒤 다시 시도해 주세요."); }
+  const text = await r.text();
+  if (r.status === 401 || r.status === 403) throw new Error("인증키가 맞지 않거나, 이 API의 활용신청이 아직 안 되어 있습니다.");
+  if (r.status === 429) throw new Error("오늘 호출 한도를 넘었습니다.");
+  if (!r.ok) throw new Error("요청이 실패했습니다 (" + r.status + ").");
+  if (type === "xml") {
+    const doc = new DOMParser().parseFromString(text, "text/xml");
+    const code = doc.querySelector("resultCode")?.textContent ?? "";
+    if (code && !/^0+$/.test(code)) throw new Error(doc.querySelector("resultMsg")?.textContent || "API 오류 " + code);
+    return doc;
+  }
+  let j;
+  try { j = JSON.parse(text); } catch { throw new Error("응답을 읽지 못했습니다."); }
+  const h = j?.response?.header;
+  if (h && !/^0+$/.test(String(h.resultCode))) throw new Error(h.resultMsg || "API 오류 " + h.resultCode);
+  return j;
+}
+// 서울시 버스 API (ws.bus.go.kr, http 전용)
+async function seoulApi(path, params) {
+  let k = store.get("key", "");
+  try { if (/%[0-9A-Fa-f]{2}/.test(k)) k = decodeURIComponent(k); } catch {}
+  const q = new URLSearchParams({ serviceKey: k, resultType: "json", ...params });
+  let r;
+  try { r = await fetch("http://ws.bus.go.kr/api/rest/" + path + "?" + q); }
+  catch {
+    throw new Error(location.protocol === "https:"
+      ? "서울시 버스 API는 http 전용이라 https 페이지에서는 부를 수 없습니다. http://localhost 로 열어 주세요."
+      : "서울시 버스 서버에 연결하지 못했습니다. 잠시 뒤 다시 시도해 주세요.");
+  }
+  if (r.status === 401 || r.status === 403) throw new Error("인증키가 맞지 않거나, 「서울특별시_정류소정보조회 서비스」 활용신청이 아직 안 되어 있습니다.");
+  if (!r.ok) throw new Error("요청이 실패했습니다 (" + r.status + ").");
+  let j;
+  try { j = JSON.parse(await r.text()); } catch { throw new Error("응답을 읽지 못했습니다."); }
+  const cd = String(j?.msgHeader?.headerCd ?? "0");
+  if (cd === "4") return []; // 결과 없음
+  if (cd !== "0") throw new Error(j.msgHeader.headerMsg || "API 오류 " + cd);
+  return j?.msgBody?.itemList ?? [];
+}
+const SEOUL_TYPE = { 1: "공항버스", 2: "마을버스", 3: "간선버스", 4: "지선버스", 5: "순환버스", 6: "광역버스", 7: "인천버스", 8: "경기버스" };
+// 서울 도착정보 1건(첫 번째·두 번째 버스)을 전광판 공통 형식으로 바꾼다
+function seoulArrivals(list) {
+  const out = [];
+  list.forEach(it => [1, 2].forEach(n => {
+    const msg = String(it["arrmsg" + n] ?? "");
+    let sec = parseInt(it["traTime" + n], 10);
+    const m = msg.match(/(?:(\d+)분)?(?:(\d+)초)?후/);
+    if (!(sec > 0) && m && (m[1] || m[2])) sec = (+m[1] || 0) * 60 + (+m[2] || 0);
+    if (!(sec > 0)) { if (msg.includes("곧 도착")) sec = 30; else return; } // 운행종료·출발대기 등은 건너뜀
+    const st = msg.match(/\[(\d+)번째 전\]/);
+    out.push({ routeno: it.rtNm, routetp: SEOUL_TYPE[it.routeType] || "", arrtime: sec, arrprevstationcnt: st ? +st[1] : null, dir: it.adirection ? it.adirection + " 방면" : "" });
+  }));
+  return out;
+}
+const items = j => { const b = j?.response?.body?.items, it = Array.isArray(b) ? b : b?.item; return !it ? [] : Array.isArray(it) ? it : [it]; };
+function dgKey() { let k = store.get("key", ""); try { if (/%[0-9A-Fa-f]{2}/.test(k)) k = decodeURIComponent(k); } catch {} return k; }
+
+/* ---------- 인증키 ---------- */
+const dlg = $("#keyDlg");
+const KEY_FIELDS = { key: "#keyInput", seoulKey: "#seoulKeyInput", opinetKey: "#opinetKeyInput", vworldKey: "#vworldKeyInput", subwayKey: "#subwayKeyInput", itsKey: "#itsKeyInput", libKey: "#libKeyInput", naKey: "#naKeyInput", foodKey: "#foodKeyInput" };
+function openKey() { for (const [k, sel] of Object.entries(KEY_FIELDS)) $(sel).value = store.get(k, ""); dlg.showModal(); }
+$("#openKey").onclick = openKey; $("#openKey2").onclick = openKey;
+$("#keyCancel").onclick = () => dlg.close();
+$("#keySave").onclick = () => { for (const [k, sel] of Object.entries(KEY_FIELDS)) store.set(k, $(sel).value.trim()); dlg.close(); start(); };
+$("#keyClear").onclick = () => { for (const k of Object.keys(KEY_FIELDS)) store.set(k, ""); dlg.close(); start(); };
+
+/* ---------- 1. 버스 전광판 ---------- */
+const ROUTE_COLOR = { "간선버스": "#2563eb", "지선버스": "#16a34a", "광역버스": "#dc2626", "직행좌석버스": "#dc2626", "좌석버스": "#1e40af", "마을버스": "#65a30d", "급행버스": "#c2410c", "공항버스": "#7c3aed", "순환버스": "#ca8a04", "경기버스": "#0891b2", "인천버스": "#0891b2" };
+let busTimer = null;
+
+function demoArrivals() {
+  const now = Math.floor(Date.now() / 1000);
+  const base = [["102", "간선버스", 420, 0], ["7-1", "지선버스", 600, 170], ["9401", "광역버스", 900, 480], ["마을03", "마을버스", 360, 90], ["611", "간선버스", 780, 300]];
+  return base.flatMap(([no, tp, p, o]) => {
+    const t = p - ((now + o) % p);
+    return [t, t + p].map(s => ({ routeno: no, routetp: tp, arrtime: s, arrprevstationcnt: Math.max(1, Math.ceil(s / 110)) }));
+  });
+}
+
+function renderBoard(list) {
+  const by = new Map();
+  list.sort((a, b) => a.arrtime - b.arrtime).forEach(a => {
+    const k = String(a.routeno);
+    if (!by.has(k)) by.set(k, []);
+    by.get(k).push(a);
+  });
+  const rows = [...by.values()].slice(0, 6).map(([a, b]) => {
+    const min = Math.floor(a.arrtime / 60), soon = a.arrtime < 90;
+    return `<div class="row">
+      <span class="route" style="background:${ROUTE_COLOR[a.routetp] || "#475569"}">${esc(a.routeno)}</span>
+      <span><div class="where">${esc([a.arrprevstationcnt != null ? a.arrprevstationcnt + "정거장 전" : "", a.dir || a.routetp].filter(Boolean).join(" · "))}</div>
+        ${b ? `<div class="next">다음 ${Math.max(1, Math.floor(b.arrtime / 60))}분</div>` : ""}</span>
+      <span class="eta${soon ? " soon" : ""}">${soon ? "곧 도착" : min + "분"}</span>
+    </div>`;
+  }).join("");
+  $("#busBody").innerHTML = `<div class="led">${rows || '<div class="empty">지금 도착 예정인 버스가 없습니다</div>'}</div>`;
+}
+
+async function busTick() {
+  const stop = store.get("stop", null);
+  try {
+    if (!hasKey()) { renderBoard(demoArrivals()); $("#busFoot").innerHTML = DEMO; return; }
+    if (stop.city === "seoul") {
+      renderBoard(seoulArrivals(await seoulApi("stationinfo/getStationByUid", { arsId: stop.id })));
+    } else {
+      const j = await api("1613000/ArvlInfoInqireService/getSttnAcctoArvlPrearngeInfoList",
+        { cityCode: stop.city, nodeId: stop.id, numOfRows: 60, pageNo: 1, _type: "json" });
+      renderBoard(items(j));
+    }
+    $("#busFoot").textContent = "30초마다 새로고침 · " + hhmmss();
+  } catch (e) {
+    $("#busBody").innerHTML = `<div class="err">${esc(e.message)}</div>`;
+  }
+}
+
+function busShow() {
+  clearInterval(busTimer);
+  const stop = store.get("stop", null);
+  if (!hasKey()) {
+    $("#busSub").textContent = "예시 정류장 (시청앞)";
+    $("#busSrc").textContent = "국토교통부(TAGO) · 서울특별시 버스도착정보";
+    $("#busChange").hidden = true;
+  } else if (!stop) { $("#busChange").hidden = true; return busSetup(); }
+  else {
+    $("#busSub").textContent = (stop.city === "seoul" ? "서울 · " : "") + stop.name + (stop.no ? " · " + stop.no : "");
+    $("#busSrc").textContent = stop.city === "seoul" ? "서울특별시 정류소정보조회 서비스" : "국토교통부(TAGO) 버스도착정보";
+    $("#busChange").hidden = false;
+  }
+  busTick();
+  busTimer = setInterval(() => { if (!document.hidden) busTick(); }, hasKey() ? 30000 : 5000);
+}
+
+async function busSetup() {
+  clearInterval(busTimer);
+  $("#busSub").textContent = "정류장을 골라 주세요";
+  $("#busFoot").textContent = "";
+  $("#busBody").innerHTML = `
+    <div class="form-row">
+      <select id="busCity" class="grow" aria-label="도시"><option value="">도시 선택</option><option value="seoul">서울특별시</option></select>
+      <input type="text" id="busName" class="grow" placeholder="정류장 이름 (예: 시청)" aria-label="정류장 이름">
+      <button class="btn primary" id="busFind">검색</button>
+    </div>
+    <div class="muted" id="busMsg">서울을 고르면 서울시 API를, 그 밖의 도시는 국토교통부(TAGO) API를 자동으로 씁니다.</div>
+    <div class="results" id="busRes"></div>`;
+  const find = async () => {
+    const city = $("#busCity").value, name = $("#busName").value.trim();
+    if (!city || !name) { $("#busMsg").textContent = "도시를 고르고 정류장 이름을 입력해 주세요."; return; }
+    $("#busMsg").textContent = "찾는 중…"; $("#busRes").innerHTML = "";
+    try {
+      const list = city === "seoul"
+        ? (await seoulApi("stationinfo/getStationByName", { stSrch: name })).filter(s => s.arsId && s.arsId !== "0").slice(0, 60)
+            .map(s => ({ nodeid: s.arsId, nodenm: s.stNm, nodeno: s.arsId }))
+        : items(await api("1613000/BusSttnInfoInqireService/getSttnNoList", { cityCode: city, nodeNm: name, numOfRows: 40, pageNo: 1, _type: "json" }));
+      $("#busMsg").textContent = list.length ? "정류장을 선택하세요. 같은 이름이면 정류장 번호로 방향을 구분합니다." : "검색 결과가 없습니다.";
+      $("#busRes").innerHTML = list.map((s, i) => `<button class="btn" data-i="${i}">${esc(s.nodenm)}<small>${esc(s.nodeno ?? "")}</small></button>`).join("");
+      $("#busRes").onclick = ev => {
+        const b = ev.target.closest("button"); if (!b) return;
+        const s = list[+b.dataset.i];
+        store.set("stop", { city, id: s.nodeid, name: s.nodenm, no: s.nodeno ?? "" });
+        busShow();
+      };
+    } catch (e) { $("#busMsg").innerHTML = `<span class="err">${esc(e.message)}</span>`; }
+  };
+  $("#busFind").onclick = find;
+  $("#busName").onkeydown = e => { if (e.key === "Enter") find(); };
+  try {
+    const cities = items(await api("1613000/BusSttnInfoInqireService/getCtyCodeList", { _type: "json" }));
+    const sel = $("#busCity"); if (!sel) return;
+    const cur = sel.value;
+    sel.innerHTML = '<option value="">도시 선택</option><option value="seoul">서울특별시</option>' + cities.map(c => `<option value="${esc(c.citycode)}">${esc(c.cityname)}</option>`).join("");
+    sel.value = cur;
+  } catch (e) {
+    // TAGO 신청이 안 돼 있어도 서울은 계속 쓸 수 있게 둔다
+    if ($("#busMsg")) $("#busMsg").textContent = "서울 외 도시 목록을 불러오지 못했습니다 (" + e.message + ") 서울은 그대로 검색할 수 있습니다.";
+  }
+}
+$("#busChange").onclick = busSetup;
+
+/* ---------- 2. 여행지 뽑기 ---------- */
+const AREAS = [["", "전국"], [1, "서울"], [2, "인천"], [3, "대전"], [4, "대구"], [5, "광주"], [6, "부산"], [7, "울산"], [8, "세종"], [31, "경기"], [32, "강원"], [33, "충북"], [34, "충남"], [35, "경북"], [36, "경남"], [37, "전북"], [38, "전남"], [39, "제주"]];
+const TYPE_NAME = { 12: "관광지", 14: "문화시설", 28: "레포츠", 39: "음식점" };
+const DEMO_PLACES = [["경복궁", "서울특별시 종로구 사직로 161"], ["해운대해수욕장", "부산광역시 해운대구 우동"], ["성산일출봉", "제주특별자치도 서귀포시 성산읍"], ["전주한옥마을", "전북특별자치도 전주시 완산구 기린대로 99"], ["불국사", "경상북도 경주시 불국로 385"], ["순천만습지", "전라남도 순천시 순천만길 513-25"], ["하회마을", "경상북도 안동시 풍천면 하회종가길"], ["남이섬", "강원특별자치도 춘천시 남산면 남이섬길 1"]];
+$("#tourArea").innerHTML = AREAS.map(([v, n]) => `<option value="${v}">${n}</option>`).join("");
+const tourTotals = {};
+let lastDemo = -1;
+
+function renderPlace(p, typeName) {
+  const img = p.firstimage ? String(p.firstimage).replace(/^http:/, "https:") : "";
+  const q = encodeURIComponent(p.title);
+  $("#tourOut").innerHTML = `
+    <div class="place">
+      ${img ? `<img src="${esc(img)}" alt="${esc(p.title)}" onerror="this.remove()">` : ""}
+      <span class="chip">${esc(typeName)}</span>
+      <div class="cap"><b>${esc(p.title)}</b><span>${esc(p.addr1 || "주소 정보 없음")}</span></div>
+    </div>
+    <div class="links">
+      <a href="https://map.kakao.com/?q=${q}" target="_blank" rel="noopener">지도에서 보기</a>
+      <a href="https://search.naver.com/search.naver?query=${q}" target="_blank" rel="noopener">후기 검색</a>
+    </div>`;
+}
+
+async function tourRoll() {
+  const area = $("#tourArea").value, type = $("#tourType").value, btn = $("#tourRoll");
+  const box = $("#tourOut .place"); if (box) box.classList.add("rolling");
+  btn.disabled = true;
+  try {
+    if (!hasKey()) {
+      let i; do { i = Math.floor(Math.random() * DEMO_PLACES.length); } while (i === lastDemo);
+      lastDemo = i;
+      await new Promise(r => setTimeout(r, 250));
+      renderPlace({ title: DEMO_PLACES[i][0], addr1: DEMO_PLACES[i][1] }, "관광지");
+      $("#tourFoot").innerHTML = DEMO;
+      return;
+    }
+    const base = { MobileOS: "ETC", MobileApp: "DongneBoard", _type: "json", numOfRows: 1, contentTypeId: type, arrange: "O" };
+    if (area) base.areaCode = area;
+    const ck = area + "|" + type;
+    if (!tourTotals[ck]) {
+      const first = await api("B551011/KorService2/areaBasedList2", { ...base, pageNo: 1 });
+      tourTotals[ck] = first.response.body.totalCount || 0;
+    }
+    const total = tourTotals[ck];
+    if (!total) { $("#tourOut").innerHTML = '<div class="muted">이 조건에 맞는 곳이 없습니다.</div>'; return; }
+    const page = 1 + Math.floor(Math.random() * total);
+    const one = items(await api("B551011/KorService2/areaBasedList2", { ...base, pageNo: page }))[0];
+    if (!one) throw new Error("결과를 받지 못했습니다. 다시 뽑아 주세요.");
+    renderPlace(one, TYPE_NAME[type]);
+    $("#tourFoot").textContent = `후보 ${total.toLocaleString()}곳 중 1곳`;
+  } catch (e) {
+    $("#tourOut").innerHTML = `<div class="err">${esc(e.message)}</div>`;
+  } finally { btn.disabled = false; }
+}
+$("#tourRoll").onclick = tourRoll;
+
+/* ---------- 3. 실거래가 ---------- */
+const SEOUL = [["11680", "강남구"], ["11740", "강동구"], ["11305", "강북구"], ["11500", "강서구"], ["11620", "관악구"], ["11215", "광진구"], ["11530", "구로구"], ["11545", "금천구"], ["11350", "노원구"], ["11320", "도봉구"], ["11230", "동대문구"], ["11590", "동작구"], ["11440", "마포구"], ["11410", "서대문구"], ["11650", "서초구"], ["11200", "성동구"], ["11290", "성북구"], ["11710", "송파구"], ["11470", "양천구"], ["11560", "영등포구"], ["11170", "용산구"], ["11380", "은평구"], ["11110", "종로구"], ["11140", "중구"], ["11260", "중랑구"]];
+$("#aptGu").innerHTML = '<option value="">서울 구 선택 (그 외 지역은 코드 입력)</option>' + SEOUL.map(([c, n]) => `<option value="${c}">서울 ${n}</option>`).join("");
+$("#aptGu").onchange = e => { if (e.target.value) $("#aptCode").value = e.target.value; };
+$("#aptCode").oninput = e => { $("#aptGu").value = SEOUL.some(([c]) => c === e.target.value) ? e.target.value : ""; };
+
+const eok = v => v == null ? "–" : (v / 10000).toFixed(v >= 100000 ? 1 : 2) + "억";
+const ymLabel = ym => ym.slice(0, 4) + "." + ym.slice(4);
+function lastMonths(n) {
+  const d = new Date(), out = [];
+  for (let i = n - 1; i >= 0; i--) {
+    const x = new Date(d.getFullYear(), d.getMonth() - i, 1);
+    out.push(x.getFullYear() + String(x.getMonth() + 1).padStart(2, "0"));
+  }
+  return out;
+}
+const median = a => { if (!a.length) return null; const s = [...a].sort((x, y) => x - y), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
+const sizeOk = { all: () => true, s: a => a <= 60, m: a => a > 60 && a <= 85, l: a => a > 85 };
+
+async function aptMonth(code, ym, isCurrent) {
+  const ck = "apt." + code + "." + ym;
+  if (!isCurrent) { try { const c = JSON.parse(sessionStorage.getItem(ck)); if (c) return c; } catch {} }
+  const out = [];
+  for (let page = 1; page <= 5; page++) {
+    const doc = await api("1613000/RTMSDataSvcAptTrade/getRTMSDataSvcAptTrade", { LAWD_CD: code, DEAL_YMD: ym, numOfRows: 1000, pageNo: page }, "xml");
+    const t = tag => el => el.querySelector(tag)?.textContent?.trim() ?? "";
+    doc.querySelectorAll("item").forEach(el => {
+      if (t("cdealType")(el)) return; // 해제(취소)된 거래 제외
+      const amount = parseInt(t("dealAmount")(el).replace(/,/g, ""), 10);
+      if (!amount) return;
+      out.push({ name: t("aptNm")(el), amount, area: parseFloat(t("excluUseAr")(el)) || 0, m: +t("dealMonth")(el), d: +t("dealDay")(el), dong: t("umdNm")(el), floor: t("floor")(el), ym });
+    });
+    const total = +(doc.querySelector("totalCount")?.textContent || 0);
+    if (page * 1000 >= total) break;
+  }
+  if (!isCurrent) { try { sessionStorage.setItem(ck, JSON.stringify(out)); } catch {} }
+  return out;
+}
+
+function demoApt(months) {
+  let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const names = ["한빛마을 1단지", "푸른숲 아파트", "새솔 타운", "강변 하이츠", "중앙 파크빌"];
+  return months.map((ym, i) => {
+    const n = 18 + Math.floor(rnd() * 25), base = 82000 + i * 900 + Math.sin(i / 2) * 2500;
+    return Array.from({ length: n }, () => ({
+      name: names[Math.floor(rnd() * names.length)], amount: Math.round((base * (0.85 + rnd() * 0.3)) / 100) * 100,
+      area: [59.9, 74.5, 84.9][Math.floor(rnd() * 3)], m: +ym.slice(4), d: 1 + Math.floor(rnd() * 27), dong: "예시동", floor: 2 + Math.floor(rnd() * 20), ym,
+    }));
+  });
+}
+
+function renderApt(months, perMonth, size) {
+  const rows = months.map((ym, i) => {
+    const f = perMonth[i].filter(x => sizeOk[size](x.area));
+    return { ym, median: median(f.map(x => x.amount)), count: f.length };
+  });
+  const valid = rows.filter(r => r.median != null);
+  if (!valid.length) { $("#aptOut").innerHTML = '<div class="muted">이 조건의 거래가 없습니다. 면적 조건을 바꿔 보세요.</div>'; return; }
+  const last = valid[valid.length - 1], first = valid[0];
+  const chg = valid.length > 1 ? (last.median / first.median - 1) * 100 : null;
+  const total = rows.reduce((s, r) => s + r.count, 0);
+
+  // 차트 좌표
+  const W = 720, L = 52, R = 14, top = 14, bot = 150, bTop = 168, bBot = 208;
+  const lo = Math.min(...valid.map(r => r.median)), hi = Math.max(...valid.map(r => r.median));
+  const pad = (hi - lo) * 0.15 || hi * 0.05, y0 = lo - pad, y1 = hi + pad;
+  const step = (W - L - R) / rows.length;
+  const X = i => L + step * (i + 0.5);
+  const Y = v => bot - ((v - y0) / (y1 - y0)) * (bot - top);
+  const maxC = Math.max(...rows.map(r => r.count), 1);
+  const grid = [0, 1, 2, 3].map(k => { const v = y0 + ((y1 - y0) * k) / 3, y = Y(v); return `<line class="gridline" x1="${L}" x2="${W - R}" y1="${y}" y2="${y}"/><text x="${L - 8}" y="${y + 4}" text-anchor="end">${eok(v)}</text>`; }).join("");
+  let path = "", pen = false;
+  rows.forEach((r, i) => { if (r.median == null) { pen = false; return; } path += (pen ? "L" : "M") + X(i).toFixed(1) + " " + Y(r.median).toFixed(1); pen = true; });
+  const cols = rows.map((r, i) => {
+    const h = (r.count / maxC) * (bBot - bTop), bw = Math.min(26, step * 0.55);
+    return `<g class="col" data-i="${i}">
+      <rect class="hit" x="${L + step * i}" y="${top - 6}" width="${step}" height="${bBot - top + 6}"/>
+      <rect class="bar" x="${X(i) - bw / 2}" y="${bBot - h}" width="${bw}" height="${h}" rx="3"/>
+      ${r.median != null ? `<circle class="dot" cx="${X(i)}" cy="${Y(r.median)}" r="4"/>` : ""}
+      <text x="${X(i)}" y="226" text-anchor="middle">${i === 0 || r.ym.endsWith("01") ? r.ym.slice(2, 4) + "." + r.ym.slice(4) : +r.ym.slice(4) + "월"}</text>
+    </g>`;
+  }).join("");
+
+  const recent = perMonth.flat().filter(x => sizeOk[size](x.area))
+    .sort((a, b) => (b.ym + String(b.d).padStart(2, "0")).localeCompare(a.ym + String(a.d).padStart(2, "0"))).slice(0, 8);
+
+  $("#aptOut").innerHTML = `
+    <div class="tiles">
+      <div class="tile"><div class="k">${ymLabel(last.ym)} 중위 매매가</div><div class="v">${eok(last.median)}</div></div>
+      <div class="tile"><div class="k">${ymLabel(first.ym)} 대비</div><div class="v ${chg == null ? "" : chg >= 0 ? "up" : "down"}">${chg == null ? "–" : (chg >= 0 ? "▲ " : "▼ ") + Math.abs(chg).toFixed(1) + "%"}</div></div>
+      <div class="tile"><div class="k">12개월 거래 건수</div><div class="v">${total.toLocaleString()}건</div></div>
+    </div>
+    <div class="readout" id="aptRead"></div>
+    <svg class="chart" viewBox="0 0 ${W} 234" role="img" aria-label="월별 중위 매매가와 거래 건수">
+      ${grid}<text x="${L - 8}" y="${bBot}" text-anchor="end">거래량</text>
+      ${cols.replace(/<circle[^>]*>/g, "")}
+      <path class="line" d="${path}"/>
+      ${rows.map((r, i) => r.median != null ? `<circle class="dot" data-d="${i}" cx="${X(i)}" cy="${Y(r.median)}" r="4" pointer-events="none"/>` : "").join("")}
+    </svg>
+    <ul class="deals">${recent.map(x => `<li><span class="nm">${esc(x.name)} <small>${esc(x.dong)} · ${Math.round(x.area)}㎡ · ${esc(x.floor)}층 · ${x.m}.${x.d}</small></span><span class="pr">${eok(x.amount)}</span></li>`).join("")}</ul>`;
+
+  const svg = $("#aptOut svg"), read = $("#aptRead");
+  const pick = i => {
+    svg.querySelectorAll(".col").forEach(g => g.classList.toggle("on", +g.dataset.i === i));
+    svg.querySelectorAll("circle[data-d]").forEach(c => c.style.fill = +c.dataset.d === i ? "var(--accent)" : "");
+    const r = rows[i];
+    read.innerHTML = `<b>${ymLabel(r.ym)}</b> · 중위 매매가 <b>${eok(r.median)}</b> · 거래 ${r.count}건`;
+  };
+  svg.addEventListener("pointermove", e => { const g = e.target.closest(".col"); if (g) pick(+g.dataset.i); });
+  svg.addEventListener("pointerdown", e => { const g = e.target.closest(".col"); if (g) pick(+g.dataset.i); });
+  pick(rows.indexOf(last));
+}
+
+let aptData = null;
+async function aptGo() {
+  const code = $("#aptCode").value.trim(), size = $("#aptSize").value, months = lastMonths(12);
+  if (!hasKey()) {
+    aptData = { months, perMonth: demoApt(months) };
+    $("#aptSub").textContent = "예시 동네 · 최근 12개월 아파트 매매";
+    $("#aptFoot").innerHTML = DEMO;
+    return renderApt(months, aptData.perMonth, size);
+  }
+  if (!/^\d{5}$/.test(code)) { $("#aptOut").innerHTML = '<div class="muted">서울은 구를 고르고, 그 외 지역은 시군구 법정동코드 앞 5자리를 입력한 뒤 조회를 눌러 주세요. (예: 성남 분당구 41135)</div>'; return; }
+  $("#aptOut").innerHTML = '<div class="muted">12개월치 거래를 불러오는 중…</div>';
+  $("#aptGo").disabled = true;
+  try {
+    const perMonth = await Promise.all(months.map((ym, i) => aptMonth(code, ym, i === months.length - 1)));
+    aptData = { months, perMonth };
+    store.set("apt", { code });
+    const gu = SEOUL.find(([c]) => c === code);
+    $("#aptSub").textContent = (gu ? "서울 " + gu[1] : "코드 " + code) + " · 최근 12개월 아파트 매매";
+    $("#aptFoot").textContent = "이번 달은 신고 기한(30일) 때문에 건수가 적게 보입니다";
+    renderApt(months, perMonth, size);
+  } catch (e) {
+    $("#aptOut").innerHTML = `<div class="err">${esc(e.message)}</div>`;
+  } finally { $("#aptGo").disabled = false; }
+}
+$("#aptGo").onclick = aptGo;
+$("#aptCode").onkeydown = e => { if (e.key === "Enter") aptGo(); };
+$("#aptSize").onchange = () => { if (aptData) renderApt(aptData.months, aptData.perMonth, $("#aptSize").value); else aptGo(); };
+
+/* ---------- 내 위치 ---------- */
+const DEFAULT_LOC = { lat: 37.5665, lng: 126.978, label: "서울시청 (기본 위치)" };
+const getLoc = () => store.get("loc", DEFAULT_LOC);
+function distKm(lat1, lng1, lat2, lng2) {
+  const r = Math.PI / 180, a = Math.sin(((lat2 - lat1) * r) / 2) ** 2 + Math.cos(lat1 * r) * Math.cos(lat2 * r) * Math.sin(((lng2 - lng1) * r) / 2) ** 2;
+  return 12742 * Math.asin(Math.sqrt(a));
+}
+const fmtDist = km => km < 1 ? Math.round(km * 1000) + "m" : km.toFixed(1) + "km";
+const hasMap = () => typeof L !== "undefined";
+const tiles = () => L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "&copy; OpenStreetMap" });
+
+const locDlg = $("#locDlg");
+let locMap = null, locMarker = null, locPending = null;
+const LOC_HINT = "지도를 눌러 위치를 지정할 수도 있습니다. 검색어는 OpenStreetMap(Nominatim)으로 전송됩니다.";
+function locPick(l, zoom) {
+  locPending = l;
+  $("#locMsg").innerHTML = "선택: <b>" + esc(l.label) + "</b>";
+  if (locMap) { locMarker.setLatLng([l.lat, l.lng]); locMap.setView([l.lat, l.lng], zoom || locMap.getZoom()); }
+}
+function openLoc() {
+  locPending = null;
+  $("#locRes").innerHTML = ""; $("#locMsg").textContent = LOC_HINT;
+  locDlg.showModal();
+  const cur = getLoc();
+  if (!hasMap()) { $("#locMap").hidden = true; return; }
+  if (!locMap) {
+    locMap = L.map("locMap").setView([cur.lat, cur.lng], 14);
+    tiles().addTo(locMap);
+    locMarker = L.marker([cur.lat, cur.lng]).addTo(locMap);
+    locMap.on("click", e => locPick({ lat: e.latlng.lat, lng: e.latlng.lng, label: `지도에서 고른 위치 (${e.latlng.lat.toFixed(4)}, ${e.latlng.lng.toFixed(4)})` }));
+  } else { locMap.setView([cur.lat, cur.lng], 14); locMarker.setLatLng([cur.lat, cur.lng]); }
+  setTimeout(() => locMap.invalidateSize(), 50);
+}
+document.querySelectorAll("[data-loc]").forEach(b => b.onclick = openLoc);
+$("#locCancel").onclick = () => locDlg.close();
+$("#locSave").onclick = () => {
+  if (locPending) { store.set("loc", locPending); locChanged(); }
+  locDlg.close();
+};
+$("#locGps").onclick = () => {
+  if (!navigator.geolocation) { $("#locMsg").textContent = "이 브라우저는 위치 확인을 지원하지 않습니다."; return; }
+  $("#locMsg").textContent = "현재 위치를 확인하는 중…";
+  navigator.geolocation.getCurrentPosition(
+    p => locPick({ lat: p.coords.latitude, lng: p.coords.longitude, label: "현재 위치" }, 15),
+    () => { $("#locMsg").textContent = "위치 권한이 없거나 위치를 확인하지 못했습니다. 검색이나 지도로 지정해 주세요."; },
+    { enableHighAccuracy: true, timeout: 10000 });
+};
+async function locFind() {
+  const q = $("#locQ").value.trim(); if (!q) return;
+  $("#locMsg").textContent = "찾는 중…";
+  try {
+    const r = await fetch("https://nominatim.openstreetmap.org/search?" + new URLSearchParams({ q, format: "jsonv2", limit: 5, countrycodes: "kr", "accept-language": "ko" }));
+    const list = await r.json();
+    $("#locMsg").textContent = list.length ? "결과를 선택하세요." : "검색 결과가 없습니다.";
+    $("#locRes").innerHTML = list.map((x, i) => `<button class="btn" data-i="${i}">${esc(x.display_name)}</button>`).join("");
+    $("#locRes").onclick = ev => {
+      const b = ev.target.closest("button"); if (!b) return;
+      const x = list[+b.dataset.i];
+      locPick({ lat: +x.lat, lng: +x.lon, label: x.name || x.display_name.split(",")[0] }, 15);
+    };
+  } catch { $("#locMsg").textContent = "검색에 실패했습니다. 지도에서 직접 눌러 지정해 주세요."; }
+}
+$("#locFind").onclick = locFind;
+$("#locQ").onkeydown = e => { if (e.key === "Enter") locFind(); };
+function locChanged() {
+  $("#locLabel").textContent = getLoc().label;
+  parkPrev = {};
+  parkShow(); gasShow(); restNear(true);
+  if (culItems) culRender();
+  if (!hasKey()) archShow();
+  gpShow(); cctvShow(); playShow();
+}
+
+/* ---------- 주차장 빈자리 ---------- */
+// 인증키가 없을 때 쓰는 샘플 5곳의 대략적인 좌표 (서울 열린데이터광장 sample 키가 주는 주차장)
+const PARK_SAMPLE_COORD = { "171721": [37.5733, 126.9756], "171730": [37.5712, 126.995], "171900": [37.5672, 127.0034], "172051": [37.5397, 127.0017], "172065": [37.534, 126.965] };
+let parkTimer = null, parkPrev = {}, parkToast = "";
+
+async function seoulOpen(service, from, to) {
+  const k = store.get("seoulKey", "") || "sample";
+  let r;
+  try { r = await fetch(`http://openapi.seoul.go.kr:8088/${encodeURIComponent(k)}/json/${service}/${from}/${to}/`); }
+  catch {
+    throw new Error(location.protocol === "https:"
+      ? "서울 열린데이터광장 API는 http 전용이라 https 페이지에서는 부를 수 없습니다. http://localhost 로 열어 주세요."
+      : "서울 열린데이터광장에 연결하지 못했습니다.");
+  }
+  const text = await r.text();
+  let j;
+  try { j = JSON.parse(text); }
+  catch { // 오류는 JSON 요청에도 XML로 온다
+    const m = text.match(/<MESSAGE>(?:<!\[CDATA\[)?([\s\S]*?)(?:\]\]>)?<\/MESSAGE>/);
+    throw new Error(m ? m[1].split("\n")[0] : "응답을 읽지 못했습니다.");
+  }
+  if (!j[service]) throw new Error(j?.RESULT?.MESSAGE || "서울 열린데이터광장 오류");
+  return j[service];
+}
+// 실시간 API에는 좌표가 없어서 「공영주차장 안내 정보」에서 좌표를 받아 일주일간 저장해 둔다
+async function parkCoords() {
+  if (!store.get("seoulKey", "")) return PARK_SAMPLE_COORD;
+  const c = store.get("parkCoords", null);
+  if (c && Date.now() - c.t < 7 * 864e5) return c.m;
+  const m = {};
+  for (let from = 1, total = 1; from <= total && from <= 6000; from += 1000) {
+    const b = await seoulOpen("GetParkInfo", from, from + 999);
+    total = b.list_total_count;
+    b.row.forEach(x => { if (x.LAT && x.LOT) m[x.PKLT_CD] = [x.LAT, x.LOT]; });
+  }
+  store.set("parkCoords", { t: Date.now(), m });
+  return m;
+}
+function notify(title, body) {
+  parkToast = `🔔 ${title} — ${body} (${hhmmss()})`;
+  try { if ("Notification" in window && Notification.permission === "granted") new Notification(title, { body }); } catch {}
+}
+function parkRender(lots) {
+  const watch = store.get("parkWatch", {});
+  const near = lots.slice(0, 5);
+  lots.forEach(l => { if (watch[l.id] && !near.includes(l)) near.push(l); });
+  const rows = near.map(l => {
+    const used = l.total ? Math.min(100, Math.round((100 * (l.total - (l.free ?? 0))) / l.total)) : 0;
+    const cls = l.free == null ? "" : l.free <= 3 ? "bad" : used > 80 ? "mid" : "ok";
+    const meta = [l.km != null ? fmtDist(l.km) : "거리 정보 없음", l.fee, l.total ? `전체 ${l.total.toLocaleString()}면` : ""].filter(Boolean).join(" · ");
+    return `<div class="prow">
+      <div><div class="nm">${esc(l.name)}</div><div class="meta">${esc(meta)}</div>
+        ${l.free != null ? `<div class="meter"><i class="${cls}" style="width:${used}%"></i></div>` : ""}</div>
+      <div class="big ${cls}">${l.free == null ? "–" : l.free.toLocaleString()}<small>${l.free == null ? "실시간 없음" : l.free === 0 ? "만차" : "빈자리"}</small></div>
+      <button class="bell${watch[l.id] ? " on" : ""}" data-id="${esc(l.id)}" data-nm="${esc(l.name)}" aria-pressed="${!!watch[l.id]}" title="빈자리 알림" aria-label="${esc(l.name)} 빈자리 알림">🔔</button>
+    </div>`;
+  }).join("");
+  $("#parkBody").innerHTML = (parkToast ? `<div class="toast">${esc(parkToast)}</div>` : "") + (rows || '<div class="muted">주차장 정보를 찾지 못했습니다.</div>');
+}
+async function parkTick() {
+  try {
+    const [coords, body] = await Promise.all([parkCoords(), seoulOpen("GetParkingInfo", 1, store.get("seoulKey", "") ? 1000 : 5)]); // sample 키는 5건까지만
+    const loc = getLoc(), seen = new Set();
+    const lots = body.row.filter(x => !seen.has(x.PKLT_CD) && seen.add(x.PKLT_CD)).map(x => {
+      const c = coords[x.PKLT_CD], total = x.TPKCT || 0, live = String(x.PRK_STTS_YN) === "1";
+      return {
+        id: String(x.PKLT_CD), name: x.PKLT_NM, total,
+        free: live ? Math.max(0, total - (x.NOW_PRK_VHCL_CNT || 0)) : null,
+        km: c ? distKm(loc.lat, loc.lng, c[0], c[1]) : null,
+        fee: x.PAY_YN === "N" ? "무료" : x.BSC_PRK_CRG ? `${x.BSC_PRK_HR}분 ${x.BSC_PRK_CRG.toLocaleString()}원` : "",
+      };
+    }).sort((a, b) => (a.km ?? 1e9) - (b.km ?? 1e9));
+    // 알림: 만차였다가 자리가 생기면, 또는 3대 이하로 줄면
+    const watch = store.get("parkWatch", {});
+    lots.forEach(l => {
+      const prev = parkPrev[l.id];
+      if (watch[l.id] && prev != null && l.free != null) {
+        if (prev === 0 && l.free > 0) notify(l.name, `빈자리가 ${l.free}대 생겼습니다`);
+        else if (prev > 3 && l.free <= 3) notify(l.name, l.free === 0 ? "만차가 되었습니다" : `곧 만차입니다 (${l.free}대 남음)`);
+      }
+      if (l.free != null) parkPrev[l.id] = l.free;
+    });
+    parkRender(lots);
+    $("#parkFoot").innerHTML = store.get("seoulKey", "") ? "1분마다 새로고침 · " + hhmmss() : '<span class="demo-tag">샘플 5곳 (실시간)</span>';
+  } catch (e) {
+    $("#parkBody").innerHTML = `<div class="err">${esc(e.message)}</div>`;
+  }
+}
+function parkShow() {
+  clearInterval(parkTimer);
+  parkTick();
+  parkTimer = setInterval(() => parkTick(), 60000);
+}
+$("#parkBody").onclick = async ev => {
+  const b = ev.target.closest(".bell"); if (!b) return;
+  const watch = store.get("parkWatch", {});
+  if (watch[b.dataset.id]) { delete watch[b.dataset.id]; parkToast = ""; }
+  else {
+    watch[b.dataset.id] = 1;
+    let perm = "Notification" in window ? Notification.permission : "unsupported";
+    if (perm === "default") { try { perm = await Notification.requestPermission(); } catch {} }
+    parkToast = `🔔 ${b.dataset.nm} 알림을 켰습니다. ` + (perm === "granted" ? "만차였다가 자리가 나거나 3대 이하로 줄면 알려 드립니다." : "브라우저 알림 권한이 없어 이 카드 안에서만 알려 드립니다.");
+  }
+  store.set("parkWatch", watch);
+  parkTick();
+};
+
+/* ---------- 최저가 주유소 ---------- */
+const KATEC = "+proj=tmerc +lat_0=38 +lon_0=128 +k=0.9999 +x_0=400000 +y_0=600000 +ellps=bessel +units=m +no_defs +towgs84=-115.80,474.99,674.11,1.16,-2.31,-1.63,6.43";
+const BRAND = { SKE: "SK에너지", GSC: "GS칼텍스", HDO: "HD현대오일뱅크", SOL: "S-OIL", RTO: "알뜰주유소", RTX: "알뜰(고속도로)", NHO: "농협알뜰", ETC: "자가상표", E1G: "E1", SKG: "SK가스" };
+const GAS_DEMO = [["한빛 셀프주유소", "RTO", 1598, 820], ["중앙로 주유소", "SOL", 1612, 1340], ["새솔 에너지", "GSC", 1625, 460], ["강변 셀프주유소", "HDO", 1639, 2210], ["푸른숲 주유소", "SKE", 1655, 1780]]
+  .map(([OS_NM, POLL_DIV_CO, PRICE, DISTANCE]) => ({ OS_NM, POLL_DIV_CO, PRICE, DISTANCE }));
+
+function gasRender(list) {
+  const top = list.slice(0, 5), min = top[0]?.PRICE;
+  $("#gasOut").innerHTML = top.map((g, i) => `<div class="prow">
+      <div class="gname"><span class="rank${i === 0 ? " top" : ""}">${i + 1}</span>
+        <div><div class="nm">${esc(g.OS_NM)}</div><div class="meta">${esc(BRAND[g.POLL_DIV_CO] || g.POLL_DIV_CO || "")} · ${fmtDist(g.DISTANCE / 1000)}</div></div></div>
+      <div class="big${i === 0 ? " ok" : ""}">${Number(g.PRICE).toLocaleString()}<small>원/L</small></div>
+      <div class="diff">${i === 0 ? "최저가" : "+" + (g.PRICE - min).toLocaleString() + "원"}</div>
+    </div>`).join("") || '<div class="muted">반경 안에 주유소가 없거나, 오피넷 키가 올바르지 않습니다. 반경을 넓혀 보세요.</div>';
+}
+async function gasShow() {
+  const key = store.get("opinetKey", ""), fuel = $("#gasFuel").value, radius = $("#gasRadius").value;
+  store.set("gas", { fuel, radius });
+  if (!key) { gasRender(GAS_DEMO); $("#gasFoot").innerHTML = DEMO; return; }
+  $("#gasOut").innerHTML = '<div class="muted">주유소를 찾는 중…</div>';
+  try {
+    if (typeof proj4 === "undefined") throw new Error("좌표 변환 라이브러리를 불러오지 못했습니다. 인터넷 연결을 확인해 주세요.");
+    const loc = getLoc(), [x, y] = proj4(KATEC).forward([loc.lng, loc.lat]); // 오피넷은 KATEC 좌표를 받는다
+    const r = await fetch("/proxy/opinet/aroundAll.do?" + new URLSearchParams({ code: key, x: x.toFixed(1), y: y.toFixed(1), radius, sort: 1, prodcd: fuel, out: "json" }));
+    if (r.status === 404 || r.status === 501) throw new Error("주유소 정보는 중계 서버가 필요합니다. 「python server.py」로 실행한 뒤 http://localhost:8765 로 열어 주세요.");
+    if (!r.ok) throw new Error("오피넷 요청이 실패했습니다 (" + r.status + ").");
+    const j = await r.json();
+    gasRender((j?.RESULT?.OIL || []).sort((a, b) => a.PRICE - b.PRICE));
+    $("#gasFoot").textContent = "조회 " + hhmmss();
+  } catch (e) {
+    $("#gasOut").innerHTML = `<div class="err">${esc(e.message)}</div>`;
+  }
+}
+$("#gasFuel").onchange = gasShow; $("#gasRadius").onchange = gasShow;
+
+/* ---------- 휴게소 맛집 지도 ---------- */
+let restMap = null, restMe = null, restAreas = null, restMarkers = {};
+async function exAll(path, extra) {
+  const out = [];
+  for (let page = 1, pages = 1; page <= pages && page <= 30; page++) {
+    const r = await fetch("https://data.ex.co.kr/openapi/" + path + "?" + new URLSearchParams({ key: "test", type: "json", numOfRows: 99, pageNo: page, ...extra }));
+    const j = await r.json();
+    if (j.code !== "SUCCESS") throw new Error(j.message || "한국도로공사 API 오류");
+    out.push(...(j.list || [])); pages = j.pageSize || 1;
+  }
+  return out;
+}
+async function restLoad() {
+  const c = store.get("rest", null);
+  if (c && Date.now() - c.t < 864e5) return c.areas;
+  const [locs, foods] = await Promise.all([exAll("locationinfo/locationinfoRest", {}), exAll("restinfo/restBestfoodList", { bestfoodyn: "Y" })]);
+  const by = {};
+  foods.forEach(f => (by[f.stdRestCd] ||= []).push({ n: f.foodNm, p: +f.foodCost || 0 }));
+  const areas = locs.filter(l => +l.xValue && +l.yValue && by[l.stdRestCd])
+    .map(l => ({ cd: l.stdRestCd, name: l.unitName, route: l.routeName, lat: +l.yValue, lng: +l.xValue, foods: by[l.stdRestCd].slice(0, 6) }));
+  try { store.set("rest", { t: Date.now(), areas }); } catch {}
+  return areas;
+}
+const won = p => p ? p.toLocaleString() + "원" : "";
+function restNear(fly) {
+  if (!restAreas) return;
+  const loc = getLoc();
+  const near = restAreas.map(a => ({ ...a, km: distKm(loc.lat, loc.lng, a.lat, a.lng) })).sort((a, b) => a.km - b.km).slice(0, 5);
+  $("#restList").innerHTML = '<div class="muted" style="font-size:13px">내 위치에서 가까운 휴게소</div>' + near.map(a => `<button data-cd="${esc(a.cd)}">
+      <div class="nm">${esc(a.name)}</div>
+      <div class="food">${esc(a.foods[0].n)} <b>${won(a.foods[0].p)}</b></div>
+      <div class="meta">${esc(a.route)} · ${fmtDist(a.km)}${a.foods.length > 1 ? " · 외 " + (a.foods.length - 1) + "개" : ""}</div></button>`).join("");
+  if (restMap) {
+    restMe.setLatLng([loc.lat, loc.lng]);
+    if (fly && near.length) restMap.fitBounds(L.latLngBounds([[loc.lat, loc.lng], ...near.map(a => [a.lat, a.lng])]).pad(0.15));
+  }
+}
+$("#restList").onclick = ev => {
+  const b = ev.target.closest("button"), m = b && restMarkers[b.dataset.cd]; if (!m) return;
+  restMap.setView(m.getLatLng(), 12); m.openPopup();
+};
+async function restInit() {
+  if (restAreas) return restNear(false);
+  $("#restList").innerHTML = '<div class="muted">휴게소 정보를 불러오는 중…</div>';
+  try {
+    restAreas = await restLoad();
+    $("#restFoot").textContent = `대표 음식이 등록된 휴게소 ${restAreas.length}곳`;
+    if (hasMap()) {
+      const loc = getLoc();
+      restMap = L.map("restMap").setView([36.3, 127.8], 7);
+      tiles().addTo(restMap);
+      restAreas.forEach(a => {
+        restMarkers[a.cd] = L.circleMarker([a.lat, a.lng], { radius: 7, color: "#fff", weight: 2, fillColor: "#e8590c", fillOpacity: 0.95 }).addTo(restMap)
+          .bindPopup(`<b>${esc(a.name)}</b><br>${esc(a.route)}<ul>${a.foods.map(f => `<li>${esc(f.n)} ${won(f.p)}</li>`).join("")}</ul>`);
+      });
+      restMe = L.circleMarker([loc.lat, loc.lng], { radius: 8, color: "#fff", weight: 3, fillColor: "#2563eb", fillOpacity: 1 }).addTo(restMap).bindTooltip("내 위치");
+    } else { $("#restMap").innerHTML = '<div class="muted" style="padding:16px">지도 라이브러리를 불러오지 못해 목록만 보여 드립니다.</div>'; }
+    restNear(true);
+  } catch (e) {
+    $("#restList").innerHTML = `<div class="err">${esc(e.message || "휴게소 정보를 불러오지 못했습니다.")}</div>`;
+  }
+}
+
+/* ---------- 서울 버스 실시간 위치 ---------- */
+const CONG = { 3: ["여유", "#16a34a"], 4: ["보통", "#d97706"], 5: ["혼잡", "#dc2626"], 6: ["매우 혼잡", "#dc2626"] };
+let bmap = null, bmLayer = null, bmLine = null, bmTimer = null, bmPathFor = null;
+const bmMsg = t => { $("#bmMsg").hidden = !t; $("#bmMsg").innerHTML = t || ""; };
+function bmEnsure() {
+  if (bmap || !hasMap()) return !!bmap;
+  bmap = L.map("busMap").setView([37.5665, 126.978], 12);
+  tiles().addTo(bmap);
+  bmLayer = L.layerGroup().addTo(bmap);
+  return true;
+}
+function bmPath(points, key) {
+  if (bmPathFor === key || !points.length) return;
+  if (bmLine) bmLine.remove();
+  bmLine = L.polyline(points, { color: "#2563eb", weight: 4, opacity: 0.55 }).addTo(bmap);
+  bmap.fitBounds(bmLine.getBounds().pad(0.08));
+  bmPathFor = key;
+}
+function bmDraw(buses) {
+  bmLayer.clearLayers();
+  buses.forEach(b => L.circleMarker([b.lat, b.lng], { radius: 8, color: "#fff", weight: 2, fillColor: b.color, fillOpacity: 1 }).addTo(bmLayer).bindTooltip(b.label));
+}
+function bmDemo() {
+  const pt = a => [37.5665 + 0.018 * Math.sin(a), 126.978 + 0.032 * Math.cos(a)], t = Date.now() / 1000;
+  bmPath(Array.from({ length: 73 }, (_, i) => pt((i / 72) * 2 * Math.PI)), "demo");
+  bmDraw(Array.from({ length: 6 }, (_, i) => {
+    const [lat, lng] = pt((t / 300 + i / 6) * 2 * Math.PI), c = [3, 4, 5][i % 3];
+    return { lat, lng, color: CONG[c][1], label: `서울74사 ${1200 + i * 37} · ${CONG[c][0]}` };
+  }));
+  $("#bmSub").textContent = "예시 노선 (시청 순환)";
+  $("#bmFoot").innerHTML = DEMO;
+}
+async function bmTick() {
+  if (!bmEnsure()) return bmMsg("지도 라이브러리를 불러오지 못했습니다. 인터넷 연결을 확인해 주세요.");
+  if (!hasKey()) return bmDemo();
+  const route = store.get("busRoute", null);
+  if (!route) { $("#bmSub").textContent = "노선 번호로 검색해 지도에서 버스를 따라가 보세요"; return; }
+  $("#bmSub").textContent = `${route.name}번 · ${route.from} ↔ ${route.to}`;
+  try {
+    if (bmPathFor !== route.id) {
+      try {
+        const path = await seoulApi("busRouteInfo/getRoutePath", { busRouteId: route.id });
+        bmPath(path.map(p => [+p.gpsY, +p.gpsX]).filter(p => p[0] && p[1]), route.id);
+      } catch {} // 노선 모양을 못 받아도 버스 위치는 보여 준다
+    }
+    const list = await seoulApi("buspos/getBusPosByRtid", { busRouteId: route.id });
+    const buses = list.map(b => {
+      const c = CONG[+b.congetion];
+      return { lat: +(b.gpsY || b.tmY), lng: +(b.gpsX || b.tmX), color: c ? c[1] : "#2563eb",
+        label: [b.plainNo, c && c[0], String(b.busType) === "1" ? "저상" : ""].filter(Boolean).join(" · ") };
+    }).filter(b => b.lat > 30 && b.lng > 120);
+    bmDraw(buses);
+    if (bmPathFor !== route.id && buses.length) { bmap.fitBounds(L.latLngBounds(buses.map(b => [b.lat, b.lng])).pad(0.1)); bmPathFor = route.id; }
+    bmMsg(buses.length ? "" : "지금 운행 중인 버스가 없습니다.");
+    $("#bmFoot").textContent = `운행 중 ${buses.length}대 · 15초마다 새로고침 · ${hhmmss()}`;
+  } catch (e) { bmMsg(`<span class="err">${esc(e.message)}</span>`); }
+}
+function bmShow() {
+  clearInterval(bmTimer);
+  bmPathFor = null; bmMsg("");
+  bmTick();
+  bmTimer = setInterval(() => { if (!document.hidden) bmTick(); }, hasKey() ? 15000 : 3000);
+}
+async function bmFind() {
+  const q = $("#bmQ").value.trim(); if (!q) return;
+  if (!hasKey()) return bmMsg("노선 검색은 공공데이터포털 인증키가 있어야 합니다. 지금은 예시 노선을 보여 드립니다.");
+  bmMsg("찾는 중…"); $("#bmRes").innerHTML = "";
+  try {
+    const list = (await seoulApi("busRouteInfo/getBusRouteList", { strSrch: q })).slice(0, 30);
+    bmMsg(list.length ? "" : "검색 결과가 없습니다.");
+    $("#bmRes").innerHTML = list.map((r, i) => `<button class="btn" data-i="${i}">${esc(r.busRouteNm)}<small>${esc(r.stStationNm)} ↔ ${esc(r.edStationNm)}</small></button>`).join("");
+    $("#bmRes").onclick = ev => {
+      const b = ev.target.closest("button"); if (!b) return;
+      const r = list[+b.dataset.i];
+      store.set("busRoute", { id: r.busRouteId, name: r.busRouteNm, from: r.stStationNm, to: r.edStationNm });
+      $("#bmRes").innerHTML = "";
+      bmShow();
+    };
+  } catch (e) { bmMsg(`<span class="err">${esc(e.message)}</span>`); }
+}
+$("#bmFind").onclick = bmFind;
+$("#bmQ").onkeydown = e => { if (e.key === "Enter") bmFind(); };
+
+/* ---------- 문화행사 ---------- */
+let culItems = null;
+const ymd = d => d.getFullYear() + String(d.getMonth() + 1).padStart(2, "0") + String(d.getDate()).padStart(2, "0");
+const dotDate = v => { const s = String(v || "").replace(/\D/g, ""); return s.length >= 8 ? s.slice(0, 4) + "." + s.slice(4, 6) + "." + s.slice(6, 8) : ""; };
+function culDemo() {
+  const d = n => ymd(new Date(Date.now() + n * 864e5));
+  return [["겨울밤 재즈 콘서트", "음악", "서울", "시청앞 아트홀", 0.004, 0.006, 1, 3], ["빛의 정원 미디어아트전", "미술", "서울", "한빛 미술관", -0.012, 0.02, -5, 20],
+    ["연극 〈첫눈 오는 날〉", "연극", "서울", "새솔 소극장", 0.02, -0.015, 2, 12], ["어린이 인형극 축제", "축제", "경기", "푸른숲 문화센터", -0.09, 0.11, 4, 6],
+    ["시민 합창단 송년 음악회", "음악", "인천", "강변 콘서트홀", -0.05, -0.3, 6, 6], ["한국 현대사진 40년", "미술", "부산", "중앙 사진미술관", -2.39, 2.1, -10, 30]]
+    .map(([title, realm, area, place, dy, dx, s, e]) => ({ title, realm, area, place, img: "", start: d(s), end: d(e), lat: DEFAULT_LOC.lat + dy, lng: DEFAULT_LOC.lng + dx }));
+}
+async function culShow() {
+  if (!hasKey()) { culItems = culDemo(); $("#culFoot").innerHTML = DEMO; }
+  else {
+    $("#culOut").innerHTML = '<div class="muted">문화행사를 불러오는 중…</div>';
+    try {
+      const doc = await api("B553457/cultureinfo/period2", { PageNo: 1, numOfrows: 100, from: ymd(new Date()), to: ymd(new Date(Date.now() + 14 * 864e5)), sortStdr: 1 }, "xml");
+      culItems = [...doc.querySelectorAll("item")].map(el => {
+        const g = t => el.querySelector(t)?.textContent?.trim() ?? "";
+        return { title: g("title"), realm: g("realmName"), area: g("area"), place: g("place"), img: g("thumbnail"), start: g("startDate"), end: g("endDate"), lat: +g("gpsY") || null, lng: +g("gpsX") || null };
+      }).filter(x => x.title);
+      $("#culFoot").textContent = `${culItems.length}건 · ${hhmmss()}`;
+    } catch (e) { culItems = null; $("#culOut").innerHTML = `<div class="err">${esc(e.message)}</div>`; return; }
+  }
+  const fill = (sel, first, vals) => { const cur = $(sel).value; $(sel).innerHTML = `<option value="">${first}</option>` + [...new Set(vals.filter(Boolean))].sort().map(v => `<option>${esc(v)}</option>`).join(""); $(sel).value = cur; if ($(sel).selectedIndex < 0) $(sel).value = ""; };
+  fill("#culArea", "전체 지역", culItems.map(x => x.area));
+  fill("#culRealm", "전체 분야", culItems.map(x => x.realm));
+  culRender();
+}
+function culRender() {
+  const area = $("#culArea").value, realm = $("#culRealm").value, loc = getLoc();
+  let list = culItems.filter(x => (!area || x.area === area) && (!realm || x.realm === realm))
+    .map(x => ({ ...x, km: x.lat && x.lng ? distKm(loc.lat, loc.lng, x.lat, x.lng) : null }));
+  list.sort($("#culSort").value === "near" ? (a, b) => (a.km ?? 1e9) - (b.km ?? 1e9) : (a, b) => String(a.start).localeCompare(String(b.start)));
+  $("#culOut").innerHTML = list.length ? `<div class="strip">${list.slice(0, 30).map(x => {
+    const img = x.img ? String(x.img).replace(/^http:/, "https:") : "", s = dotDate(x.start), e = dotDate(x.end);
+    return `<a class="poster" href="https://search.naver.com/search.naver?query=${encodeURIComponent(x.title)}" target="_blank" rel="noopener">
+      <div class="img">${img ? `<img src="${esc(img)}" alt="" loading="lazy" onerror="this.remove()">` : ""}${x.realm ? `<span class="chip">${esc(x.realm)}</span>` : ""}</div>
+      <b>${esc(x.title)}</b>
+      <div class="meta">${esc([x.place, x.km != null ? fmtDist(x.km) : ""].filter(Boolean).join(" · "))}</div>
+      <div class="meta">${s === e || !e ? s : s.slice(5) + " ~ " + e.slice(5)}</div></a>`;
+  }).join("")}</div>` : '<div class="muted">조건에 맞는 행사가 없습니다.</div>';
+}
+["#culArea", "#culRealm", "#culSort"].forEach(s => $(s).onchange = () => { if (culItems) culRender(); });
+
+/* ---------- 건축인허가 지도 ---------- */
+const ARCH_ST = { plan: ["허가", "#2563eb"], work: ["공사 중", "#e8590c"], done: ["완공", "#16a34a"] };
+let archMap = null, archLayer = null, archMarkers = {}, archRun = 0;
+const archMsg = t => { $("#archMsg").hidden = !t; $("#archMsg").innerHTML = t || ""; };
+function archEnsure() {
+  if (archMap || !hasMap()) return !!archMap;
+  const loc = getLoc();
+  archMap = L.map("archMap").setView([loc.lat, loc.lng], 14);
+  tiles().addTo(archMap);
+  archLayer = L.layerGroup().addTo(archMap);
+  return true;
+}
+function archMark(p, i) {
+  if (!archMap || !p.lat) return;
+  archMarkers[i] = L.circleMarker([p.lat, p.lng], { radius: 8, color: "#fff", weight: 2, fillColor: ARCH_ST[p.st][1], fillOpacity: 1 }).addTo(archLayer)
+    .bindPopup(`<b>${esc(p.name)}</b><br>${esc(p.addr)}<br>${esc([p.kind, p.use, p.area ? Math.round(p.area).toLocaleString() + "㎡" : ""].filter(Boolean).join(" · "))}<br>허가 ${dotDate(p.day)} · ${ARCH_ST[p.st][0]}`);
+}
+function archList(list) {
+  $("#archList").innerHTML = list.map((p, i) => `<button data-i="${i}">
+      <div class="nm">${esc(p.name)}<span class="st" style="background:${ARCH_ST[p.st][1]}">${ARCH_ST[p.st][0]}</span></div>
+      <div class="food">${esc([p.kind, p.use, p.area ? Math.round(p.area).toLocaleString() + "㎡" : ""].filter(Boolean).join(" · "))}</div>
+      <div class="meta">${esc(p.addr)} · 허가 ${dotDate(p.day)}</div></button>`).join("") || '<div class="muted">이 기간에 인허가 내역이 없습니다.</div>';
+}
+$("#archList").onclick = ev => {
+  const b = ev.target.closest("button"), m = b && archMarkers[b.dataset.i]; if (!m) return;
+  archMap.setView(m.getLatLng(), 17); m.openPopup();
+};
+// 주소 -> 좌표. 브이월드 키가 있으면 브이월드(server.py 중계), 없으면 도로명 주소만 OpenStreetMap 으로 찾는다.
+// 결과는 브라우저에 저장해 다시 묻지 않는다.
+async function geocode(addr, kind) {
+  const cache = store.get("geo", {});
+  if (addr in cache) return cache[addr] || null;
+  let v = 0;
+  if (store.get("vworldKey", "")) {
+    const r = await fetch("/proxy/vworld/address?" + new URLSearchParams({ service: "address", request: "getCoord", version: "2.0", crs: "epsg:4326", format: "json", type: kind === "road" ? "ROAD" : "PARCEL", refine: "true", simple: "false", address: addr, key: store.get("vworldKey", "") }));
+    if (r.status === 404 || r.status === 501) throw new Error("주소를 좌표로 바꾸려면 「python server.py」로 실행해야 합니다.");
+    const res = (await r.json())?.response;
+    if (res?.status === "ERROR") throw new Error("브이월드: " + (res.error?.text || "오류"));
+    const pt = res?.result?.point; v = pt ? [+pt.y, +pt.x] : 0;
+  } else if (kind === "road") {
+    const m = addr.replace(/\(.*?\)/g, " ").match(/^(.*?(?:로|길)\s*\d+(?:-\d+)?)/);
+    await new Promise(r => setTimeout(r, 1100)); // 무료 서버 예절: 1초에 한 번
+    const r = await fetch("https://nominatim.openstreetmap.org/search?" + new URLSearchParams({ q: m ? m[1] : addr, format: "jsonv2", limit: 1, countrycodes: "kr" }));
+    const j = await r.json();
+    v = j[0] && j[0].place_rank >= 26 ? [+j[0].lat, +j[0].lon] : 0; // 동 단위로만 찾아지면 버린다
+  } else return null;
+  const c2 = store.get("geo", {}); c2[addr] = v; try { store.set("geo", c2); } catch {}
+  return v || null;
+}
+// 내 위치가 속한 시도·시군구 이름 (OpenStreetMap 역지오코딩)
+async function myRegion() {
+  const loc = getLoc(), k = loc.lat.toFixed(3) + "," + loc.lng.toFixed(3), c = store.get("region", null);
+  if (c && c.k === k) return c;
+  const r = await fetch("https://nominatim.openstreetmap.org/reverse?" + new URLSearchParams({ lat: loc.lat, lon: loc.lng, format: "jsonv2", zoom: 14, "accept-language": "ko" }));
+  const a = (await r.json()).address || {};
+  const metro = a.city && /특별시|광역시|특별자치시/.test(a.city);
+  const sido = metro ? a.city : (a.province || a.state || a.city || "");
+  const sgg = a.borough || a.county || (!metro ? a.city : "") || "";
+  const v = { k, sido, sgg, label: [sido, sgg].filter(Boolean).join(" ") };
+  store.set("region", v);
+  return v;
+}
+async function archShow() {
+  const run = ++archRun, mapOk = archEnsure();
+  if (mapOk) { archLayer.clearLayers(); } archMarkers = {};
+  archMsg("");
+  if (!hasKey()) {
+    const loc = getLoc(), d = n => ymd(new Date(Date.now() - n * 864e5));
+    const list = [["근린생활시설 신축", "신축", "제2종근린생활시설", 1240, 40, "plan", 0.003, 0.004], ["다세대주택 신축", "신축", "공동주택", 660, 150, "work", -0.004, 0.002], ["업무시설 증축", "증축", "업무시설", 3820, 210, "work", 0.001, -0.006],
+      ["어린이집 신축", "신축", "노유자시설", 480, 420, "done", -0.002, -0.003], ["오피스텔 신축", "신축", "업무시설", 9150, 95, "plan", 0.006, -0.001]]
+      .map(([name, kind, use, area, ago, st, dy, dx], i) => ({ name, kind, use, area, day: d(ago), st, addr: `예시동 ${100 + i * 17}-${i + 1}`, lat: loc.lat + dy, lng: loc.lng + dx }));
+    archList(list); list.forEach(archMark);
+    if (mapOk) archMap.setView([loc.lat, loc.lng], 15);
+    $("#archSub").textContent = "예시 동네 · 건축 인허가가 난 곳을 지도로"; $("#archFoot").innerHTML = DEMO;
+    return;
+  }
+  const dong = store.get("archDong", null);
+  if (!dong) { $("#archList").innerHTML = '<div class="muted">위에서 동네를 검색해 골라 주세요.</div>'; $("#archFoot").textContent = ""; return; }
+  $("#archSub").textContent = dong.name;
+  $("#archList").innerHTML = '<div class="muted">인허가 내역을 불러오는 중…</div>';
+  try {
+    const years = +$("#archYears").value, from = new Date(); from.setFullYear(from.getFullYear() - years);
+    const j = await api("1613000/ArchPmsHubService/getApBasisOulnInfo", { sigunguCd: dong.sgg, bjdongCd: dong.bjd, startDate: ymd(from), endDate: ymd(new Date()), numOfRows: 100, pageNo: 1, _type: "json" });
+    if (run !== archRun) return;
+    const day = v => String(v ?? "").replace(/\D/g, "");
+    const list = items(j).map(x => ({
+      name: String(x.bldNm || "").trim() || `${x.mainPurpsCdNm || "건축물"} ${x.archGbCdNm || ""}`.trim(),
+      kind: x.archGbCdNm || "", use: x.mainPurpsCdNm || "", area: +x.totArea || 0, day: day(x.archPmsDay),
+      st: day(x.useAprDay).length >= 8 ? "done" : day(x.realStcnsDay).length >= 8 ? "work" : "plan",
+      addr: String(x.platPlc || "").replace(/번지$/, "").trim(),
+    })).filter(p => !p.day || p.day >= ymd(from)).sort((a, b) => b.day.localeCompare(a.day)).slice(0, 40);
+    archList(list);
+    $("#archFoot").textContent = `${list.length}건 · ${hhmmss()}`;
+    if (!list.length || !mapOk) return;
+    if (!store.get("vworldKey", "")) return archMsg("지도에 찍으려면 「인증키 설정」에 브이월드 키를 넣어 주세요. 지금은 목록만 보여 드립니다.");
+    const pts = [];
+    for (let i = 0; i < list.length; i++) { // 하나씩 좌표를 받아 지도에 찍는다
+      const ll = await geocode(list[i].addr, "parcel");
+      if (run !== archRun) return;
+      if (ll) { list[i].lat = ll[0]; list[i].lng = ll[1]; archMark(list[i], i); pts.push(ll); if (pts.length === 1) archMap.setView(ll, 15); }
+    }
+    if (pts.length > 1) archMap.fitBounds(L.latLngBounds(pts).pad(0.15));
+    if (pts.length < list.length) archMsg(`${list.length}건 중 ${pts.length}건만 지도에 표시했습니다(나머지는 주소 좌표를 찾지 못함).`);
+  } catch (e) { if (run === archRun) archMsg(`<span class="err">${esc(e.message)}</span>`); }
+}
+async function archFind() {
+  const q = $("#archQ").value.trim(); if (!q) return;
+  if (!hasKey()) return archMsg("동네 검색은 공공데이터포털 인증키가 있어야 합니다. 지금은 예시를 보여 드립니다.");
+  archMsg("찾는 중…"); $("#archRes").innerHTML = "";
+  try {
+    const j = await api("1741000/StanReginCd/getStanReginCdList", { type: "json", pageNo: 1, numOfRows: 50, flag: "Y", locatadd_nm: q });
+    const rows = (j?.StanReginCd?.[1]?.row || []).filter(r => String(r.region_cd).length === 10 && String(r.region_cd).slice(5) !== "00000");
+    archMsg(rows.length ? "동네를 선택하세요." : "검색 결과가 없습니다. 「서울특별시 강남구 역삼동」처럼 시·구·동을 모두 적어 주세요.");
+    $("#archRes").innerHTML = rows.map((r, i) => `<button class="btn" data-i="${i}">${esc(r.locatadd_nm)}</button>`).join("");
+    $("#archRes").onclick = ev => {
+      const b = ev.target.closest("button"); if (!b) return;
+      const r = rows[+b.dataset.i], cd = String(r.region_cd);
+      store.set("archDong", { sgg: cd.slice(0, 5), bjd: cd.slice(5), name: r.locatadd_nm });
+      $("#archRes").innerHTML = "";
+      archShow();
+    };
+  } catch (e) { archMsg(`<span class="err">${esc(e.message)}</span>`); }
+}
+$("#archFind").onclick = archFind;
+$("#archQ").onkeydown = e => { if (e.key === "Enter") archFind(); };
+$("#archYears").onchange = archShow;
+
+/* ---------- 출발 전 안내 ---------- */
+const KID = "하이"; // 그림책·놀이터 카드 제목에 쓰는 아이 이름
+const SUBWAY = { 1001: ["1호선", "#0052A4"], 1002: ["2호선", "#00A84D"], 1003: ["3호선", "#EF7C1C"], 1004: ["4호선", "#00A5DE"], 1005: ["5호선", "#996CAC"], 1006: ["6호선", "#CD7C2F"], 1007: ["7호선", "#747F00"], 1008: ["8호선", "#E6186C"], 1009: ["9호선", "#BDB092"],
+  1032: ["GTX-A", "#9A6292"], 1063: ["경의중앙", "#77C4A3"], 1065: ["공항철도", "#0090D2"], 1067: ["경춘선", "#178C72"], 1075: ["수인분당", "#F5A200"], 1077: ["신분당", "#D4003B"], 1081: ["경강선", "#0054A6"], 1092: ["우이신설", "#B0CE18"], 1093: ["서해선", "#8FC31F"] };
+let goTimer = null, goLast = 0;
+const goCfg = () => ({ time: "08:00", station: "", voice: true, ...store.get("go", {}) });
+function goDepart() { const [h, m] = goCfg().time.split(":").map(Number), d = new Date(); d.setHours(h || 0, m || 0, 0, 0); return d; }
+function speak(text) {
+  try { if (!("speechSynthesis" in window)) return; speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.lang = "ko-KR"; speechSynthesis.speak(u); } catch {}
+}
+async function subwayFetch() {
+  const key = store.get("subwayKey", ""), st = key ? goCfg().station.replace(/역$/, "").trim() : "서울";
+  if (!st) return { st: "", list: [] };
+  let r;
+  try { r = await fetch(`http://swopenAPI.seoul.go.kr/api/subway/${encodeURIComponent(key || "sample")}/json/realtimeStationArrival/0/${key ? 30 : 5}/${encodeURIComponent(st)}`); }
+  catch { throw new Error(location.protocol === "https:" ? "지하철 API는 http 전용이라 http://localhost 로 열어야 합니다." : "지하철 서버에 연결하지 못했습니다."); }
+  const j = await r.json();
+  if (!j.realtimeArrivalList) {
+    if (j.code === "INFO-200") return { st, list: [] };
+    throw new Error(j.message || j.errorMessage?.message || "지하철 정보를 받지 못했습니다.");
+  }
+  const seen = new Set(), list = [];
+  j.realtimeArrivalList.forEach(x => { // 노선·방향별로 가장 먼저 오는 열차만
+    const k = x.subwayId + "|" + x.updnLine + "|" + String(x.trainLineNm).split(" - ")[1];
+    if (seen.has(k)) return; seen.add(k);
+    list.push({ line: SUBWAY[x.subwayId] || ["지하철", "#475569"], dest: x.trainLineNm, msg: String(x.arvlMsg2 || "").replace(/\[(\d+)\]번째 전역/, "$1번째 전역"), last: String(x.lstcarAt) === "1" });
+  });
+  return { st, list: list.slice(0, 6) };
+}
+async function busFetch() {
+  const stop = store.get("stop", null);
+  if (!hasKey()) return { name: "예시 정류장", list: demoArrivals() };
+  if (!stop) return { name: "", list: [] };
+  const list = stop.city === "seoul"
+    ? seoulArrivals(await seoulApi("stationinfo/getStationByUid", { arsId: stop.id }))
+    : items(await api("1613000/ArvlInfoInqireService/getSttnAcctoArvlPrearngeInfoList", { cityCode: stop.city, nodeId: stop.id, numOfRows: 60, pageNo: 1, _type: "json" }));
+  return { name: stop.name, list };
+}
+async function goTick(announce) {
+  goLast = Date.now();
+  const [sub, bus] = await Promise.all([subwayFetch().catch(e => ({ err: e.message })), busFetch().catch(e => ({ err: e.message }))]);
+  const seen = new Set(), buses = (bus.list || []).sort((a, b) => a.arrtime - b.arrtime).filter(b => !seen.has(String(b.routeno)) && seen.add(String(b.routeno))).slice(0, 3);
+  const busMin = b => b.arrtime < 90 ? "곧 도착" : Math.floor(b.arrtime / 60) + "분";
+  let h = `<h3 class="mini">지하철${sub.st ? " · " + esc(sub.st) + "역" : ""}${!store.get("subwayKey", "") ? ' <span class="demo-tag">샘플(서울역)</span>' : ""}</h3>`;
+  if (sub.err) h += `<div class="err">${esc(sub.err)}</div>`;
+  else if (!sub.st) h += '<div class="muted">왼쪽에 지하철역 이름을 입력해 주세요.</div>';
+  else h += sub.list.map(t => `<div class="prow"><span class="linechip" style="background:${t.line[1]}">${t.line[0]}</span>
+      <div class="nm" style="font-weight:500">${esc(t.dest)}${t.last ? '<span class="last">막차</span>' : ""}</div><div class="go-eta">${esc(t.msg)}</div></div>`).join("") || '<div class="muted">도착 예정 열차가 없습니다.</div>';
+  h += `<h3 class="mini">버스${bus.name ? " · " + esc(bus.name) : ""}</h3>`;
+  if (bus.err) h += `<div class="err">${esc(bus.err)}</div>`;
+  else if (!bus.name) h += '<div class="muted">아래 버스 전광판에서 정류장을 먼저 골라 주세요.</div>';
+  else h += buses.map(b => `<div class="prow"><span class="linechip" style="background:${ROUTE_COLOR[b.routetp] || "#475569"}">${esc(b.routeno)}</span>
+      <div class="nm" style="font-weight:500">${esc(b.dir || b.routetp || "")}</div><div class="go-eta">${busMin(b)}</div></div>`).join("") || '<div class="muted">도착 예정 버스가 없습니다.</div>';
+  $("#goOut").innerHTML = h;
+  $("#goFoot").textContent = "조회 " + hhmmss();
+  if (announce && goCfg().voice) {
+    const parts = [];
+    if (sub.list?.length) parts.push(`지하철 ${sub.st}역. ` + sub.list.slice(0, 3).map(t => `${t.line[0]} ${String(t.dest).split(" - ")[0]}, ${t.msg}${t.last ? ", 막차입니다" : ""}`).join(". "));
+    if (buses.length) parts.push("버스. " + buses.map(b => `${b.routeno}번 ${busMin(b)}`).join(". "));
+    speak(parts.join(". ") || "지금은 도착 정보가 없습니다.");
+  }
+}
+function goClock() {
+  const diff = (goDepart() - Date.now()) / 60000, t = goCfg().time;
+  if (diff > 0) {
+    const m = Math.ceil(diff);
+    $("#goCount").textContent = "출발까지 " + (m >= 60 ? Math.floor(m / 60) + "시간 " + (m % 60) + "분" : m + "분");
+    $("#goHint").textContent = diff > 10 ? `${t} 출발 · 10분 전에 자동으로 안내합니다` : `${t} 출발 · 곧 나갈 시간입니다`;
+    if (diff <= 10) {
+      const mark = new Date().toDateString() + t;
+      if (store.get("goDone", "") !== mark) { store.set("goDone", mark); return goTick(true); }
+    }
+    if (diff <= 20 && Date.now() - goLast > 55000) goTick(false); // 출발 20분 전부터는 1분마다 갱신
+  } else {
+    $("#goCount").textContent = "오늘 출발 시각이 지났어요";
+    $("#goHint").textContent = `내일 ${t}에 다시 안내합니다`;
+  }
+}
+function goShow() {
+  const c = goCfg();
+  $("#goTime").value = c.time; $("#goStation").value = c.station; $("#goVoice").checked = c.voice;
+  clearInterval(goTimer);
+  goTick(false); goClock();
+  goTimer = setInterval(goClock, 20000);
+}
+const goSave = () => { store.set("go", { time: $("#goTime").value || "08:00", station: $("#goStation").value.trim(), voice: $("#goVoice").checked }); };
+$("#goTime").onchange = () => { goSave(); goClock(); };
+$("#goVoice").onchange = goSave;
+$("#goStation").onchange = () => { goSave(); goTick(false); };
+$("#goNow").onclick = () => goTick(true);
+
+/* ---------- 착한가격업소 도장깨기 ---------- */
+const GP_URL = "https://api.odcloud.kr/api/3045247/v1/uddi:0d236000-b33f-41ad-9227-ee0efa3ec6c8"; // 분기마다 파일이 바뀌면 uddi 도 바뀔 수 있다
+let gpMap = null, gpLayer = null, gpMarkers = {}, gpRun = 0, gpRows = [];
+const gpMsg = t => { $("#gpMsg").hidden = !t; $("#gpMsg").innerHTML = t || ""; };
+const gpId = r => r.name + "|" + r.addr;
+async function gpLoad(region) {
+  const c = store.get("gp", null);
+  if (c && c.region === region.label && Date.now() - c.t < 7 * 864e5) return c.rows;
+  const get = async page => {
+    const r = await fetch(GP_URL + "?" + new URLSearchParams({ page, perPage: 1000, serviceKey: dgKey() }));
+    if (r.status === 401 || r.status === 403) throw new Error("인증키가 맞지 않거나, 「행정안전부_착한가격업소 현황」 활용신청이 아직 안 되어 있습니다.");
+    if (!r.ok) throw new Error("착한가격업소 요청이 실패했습니다 (" + r.status + "). 데이터가 갱신되어 주소가 바뀌었을 수 있습니다.");
+    return r.json();
+  };
+  const first = await get(1), pages = Math.min(30, Math.ceil((first.totalCount || 0) / 1000));
+  const rest = await Promise.all(Array.from({ length: Math.max(0, pages - 1) }, (_, i) => get(i + 2)));
+  const short = /^(중|동|서|남|북|강서)구$/.test(region.sgg); // 여러 도시에 있는 이름은 시도까지 확인
+  const rows = [first, ...rest].flatMap(p => p.data || []).map(x => ({ name: x["업소명"], addr: String(x["주소"] || ""), kind: x["업종"] || "", sido: String(x["시도"] || ""), menu: x["메뉴1"] || "", price: +x["가격1"] || 0 }))
+    .filter(x => x.name && region.sgg && x.addr.includes(region.sgg) && (!short || (x.sido + x.addr).includes(region.sido.slice(0, 2))))
+    .map(({ sido, ...x }) => x);
+  try { store.set("gp", { region: region.label, t: Date.now(), rows }); } catch {}
+  return rows;
+}
+function gpEnsure() {
+  if (gpMap || !hasMap()) return !!gpMap;
+  const loc = getLoc();
+  gpMap = L.map("gpMap").setView([loc.lat, loc.lng], 14);
+  tiles().addTo(gpMap);
+  gpLayer = L.layerGroup().addTo(gpMap);
+  return true;
+}
+function gpRender() {
+  const stamps = store.get("stamps", {}), kind = $("#gpKind").value, f = $("#gpFilter").value, loc = getLoc();
+  const list = gpRows.map((r, i) => ({ ...r, i, done: stamps[gpId(r)], km: r.lat ? distKm(loc.lat, loc.lng, r.lat, r.lng) : null }))
+    .filter(r => (!kind || r.kind === kind) && (!f || (f === "done") === !!r.done))
+    .sort((a, b) => (a.km ?? 1e9) - (b.km ?? 1e9));
+  $("#gpList").innerHTML = list.map(r => `<div class="gp-item${r.done ? " on" : ""}" data-i="${r.i}">
+      <div class="nm">${esc(r.name)}${r.kind ? `<span class="tag">${esc(r.kind)}</span>` : ""}</div>
+      <div class="food">${esc(r.menu)}${r.price ? ` <b>${r.price.toLocaleString()}원</b>` : ""}</div>
+      <div class="meta">${esc([r.km != null ? fmtDist(r.km) : "", r.addr].filter(Boolean).join(" · "))}</div>
+      <button class="stamp${r.done ? " on" : ""}" data-stamp="${r.i}">${r.done ? "✔ " + esc(r.done) + " 방문" : "도장 찍기"}</button></div>`).join("") || '<div class="muted">조건에 맞는 가게가 없습니다.</div>';
+  if (gpMap) {
+    gpLayer.clearLayers(); gpMarkers = {};
+    list.forEach(r => { if (!r.lat) return;
+      gpMarkers[r.i] = L.circleMarker([r.lat, r.lng], { radius: 8, color: "#fff", weight: 2, fillColor: r.done ? "#16a34a" : "#e8590c", fillOpacity: 1 }).addTo(gpLayer)
+        .bindPopup(`<b>${esc(r.name)}</b><br>${esc(r.menu)} ${r.price ? r.price.toLocaleString() + "원" : ""}<br>${esc(r.addr)}`); });
+  }
+  const n = gpRows.filter(r => stamps[gpId(r)]).length;
+  $("#gpFoot").innerHTML = (hasKey() ? "" : DEMO + " ") + `도장 ${n} / ${gpRows.length}`;
+}
+$("#gpList").onclick = ev => {
+  const sb = ev.target.closest("[data-stamp]");
+  if (sb) {
+    const stamps = store.get("stamps", {}), id = gpId(gpRows[+sb.dataset.stamp]);
+    if (stamps[id]) delete stamps[id]; else { const d = new Date(); stamps[id] = `${d.getMonth() + 1}.${d.getDate()}`; }
+    store.set("stamps", stamps);
+    return gpRender();
+  }
+  const it = ev.target.closest(".gp-item"), m = it && gpMarkers[it.dataset.i];
+  if (m) { gpMap.setView(m.getLatLng(), 17); m.openPopup(); }
+};
+["#gpKind", "#gpFilter"].forEach(s2 => $(s2).onchange = gpRender);
+async function gpShow() {
+  const run = ++gpRun, mapOk = gpEnsure(), loc = getLoc();
+  gpMsg("");
+  try {
+    if (!hasKey()) {
+      gpRows = [["한빛 칼국수", "한식", "칼국수", 6000, 0.003, 0.002], ["새솔 분식", "분식", "김밥", 3000, -0.002, 0.004], ["강변 짜장", "중식", "짜장면", 5000, 0.004, -0.004], ["푸른숲 백반", "한식", "백반", 7000, -0.005, -0.002], ["중앙 이발관", "이미용", "커트", 9000, 0.001, 0.006]]
+        .map(([name, kind, menu, price, dy, dx], i) => ({ name, kind, menu, price, addr: `예시로 ${10 + i * 7}`, lat: loc.lat + dy, lng: loc.lng + dx }));
+      $("#gpSub").textContent = "예시 동네 · 가게를 방문하면 도장을 찍어 보세요";
+    } else {
+      $("#gpList").innerHTML = '<div class="muted">착한가격업소를 불러오는 중… (처음 한 번은 전국 자료를 받아 조금 걸립니다)</div>';
+      const region = await myRegion();
+      if (run !== gpRun) return;
+      if (!region.sgg) throw new Error("내 위치의 시군구를 알아내지 못했습니다. 위치를 다시 지정해 주세요.");
+      gpRows = await gpLoad(region);
+      if (run !== gpRun) return;
+      $("#gpSub").textContent = `${region.label} · 가게를 방문하면 도장을 찍어 보세요`;
+    }
+    const cur = $("#gpKind").value;
+    $("#gpKind").innerHTML = '<option value="">전체 업종</option>' + [...new Set(gpRows.map(r => r.kind).filter(Boolean))].sort().map(k => `<option>${esc(k)}</option>`).join("");
+    $("#gpKind").value = cur; if ($("#gpKind").selectedIndex < 0) $("#gpKind").value = "";
+    gpRender();
+    if (mapOk) gpMap.setView([loc.lat, loc.lng], 14);
+    if (!hasKey() || !mapOk) return;
+    const todo = gpRows.filter(r => !r.lat).slice(0, 80);
+    for (let i = 0; i < todo.length; i++) { // 주소를 하나씩 좌표로 바꿔 지도에 찍는다
+      const cached = todo[i].addr in store.get("geo", {});
+      if (!cached) gpMsg(`가게 위치를 찾는 중… ${i + 1} / ${todo.length}`);
+      const ll = await geocode(todo[i].addr, "road");
+      if (run !== gpRun) return;
+      if (ll) { todo[i].lat = ll[0]; todo[i].lng = ll[1]; if (!cached || i === todo.length - 1) gpRender(); }
+    }
+    gpRender();
+    const found = gpRows.filter(r => r.lat).length;
+    gpMsg(found < gpRows.length ? `${gpRows.length}곳 중 ${found}곳을 지도에 표시했습니다(나머지는 주소 좌표를 찾지 못함).` : "");
+  } catch (e) { if (run === gpRun) { gpMsg(`<span class="err">${esc(e.message)}</span>`); $("#gpList").innerHTML = ""; } }
+}
+
+/* ---------- 교통 CCTV ---------- */
+let cctvHls = [], cctvNear = [];
+async function itsFetch(type, box) {
+  const r = await fetch("https://openapi.its.go.kr:9443/cctvInfo?" + new URLSearchParams({ apiKey: store.get("itsKey", ""), type, cctvType: 1, minX: box[0], maxX: box[1], minY: box[2], maxY: box[3], getType: "json" }));
+  const t = (await r.text()).trim();
+  if (t.startsWith("<")) { // getType=json 이어도 XML 로 오는 경우가 있다
+    const d = new DOMParser().parseFromString(t, "text/xml"), g = (el, n) => el.querySelector(n)?.textContent?.trim() ?? "";
+    return [...d.querySelectorAll("data")].map(el => ({ name: g(el, "cctvname"), url: g(el, "cctvurl"), lat: +g(el, "coordy"), lng: +g(el, "coordx") }));
+  }
+  let d = JSON.parse(t)?.response?.data || [];
+  if (!Array.isArray(d)) d = [d];
+  return d.map(x => ({ name: x.cctvname, url: x.cctvurl, lat: +x.coordy, lng: +x.coordx }));
+}
+function cctvPlay(cams) {
+  cctvHls.forEach(h => { try { h.destroy(); } catch {} }); cctvHls = [];
+  $("#cctvGrid").innerHTML = cams.map((c, i) => `<div class="cam">${c.url ? `<video id="cam${i}" muted autoplay playsinline controls></video>` : `<div class="ph">${esc(c.note || "영상을 찾지 못했습니다")}</div>`}<span>${esc(c.name)}</span></div>`).join("");
+  cams.forEach((c, i) => {
+    if (!c.url) return;
+    const v = $("#cam" + i);
+    if (typeof Hls !== "undefined" && Hls.isSupported()) { const h = new Hls(); h.loadSource(c.url); h.attachMedia(v); cctvHls.push(h); }
+    else v.src = c.url; // 사파리는 HLS 를 직접 재생한다
+  });
+}
+function cctvList() {
+  const fav = store.get("cctvFav", []);
+  $("#cctvList").innerHTML = cctvNear.map((c, i) => `<div class="prow"><div><div class="nm" style="font-weight:500">${esc(c.name)}</div><div class="meta">${fmtDist(c.km)}</div></div>
+      <button class="bell${fav.some(f => f.name === c.name) ? " on" : ""}" data-i="${i}" title="모아보기에 추가" aria-label="${esc(c.name)} 모아보기에 추가">★</button></div>`).join("") || '<div class="muted">주변에 CCTV가 없습니다. 위치를 바꿔 보세요.</div>';
+}
+async function cctvShow() {
+  if (!store.get("itsKey", "")) {
+    cctvNear = [];
+    cctvPlay(["경부선 서초IC", "올림픽대로 한남대교", "강변북로 성수"].map(name => ({ name, note: "ITS 인증키를 넣으면 실시간 영상이 나옵니다" })));
+    $("#cctvList").innerHTML = '<div class="muted">「인증키 설정」에 ITS 키를 넣으면 내 위치 주변 CCTV 목록이 나옵니다.</div>';
+    $("#cctvFoot").innerHTML = DEMO;
+    return;
+  }
+  $("#cctvList").innerHTML = '<div class="muted">CCTV를 찾는 중…</div>';
+  try {
+    const loc = getLoc(), box = [loc.lng - 0.15, loc.lng + 0.15, loc.lat - 0.12, loc.lat + 0.12];
+    const res = await Promise.all(["ex", "its"].map(t => itsFetch(t, box).catch(() => [])));
+    const seen = new Set();
+    cctvNear = res.flat().filter(c => c.name && c.lat && !seen.has(c.name) && seen.add(c.name))
+      .map(c => ({ ...c, km: distKm(loc.lat, loc.lng, c.lat, c.lng) })).sort((a, b) => a.km - b.km).slice(0, 16);
+    cctvList();
+    const fav = store.get("cctvFav", []).slice(0, 4);
+    const cams = await Promise.all(fav.map(async f => { // 즐겨찾기는 멀리 있어도 그 자리에서 다시 찾아 영상 주소를 받는다
+      let hit = cctvNear.find(c => c.name === f.name);
+      if (!hit) { const b = [f.lng - 0.02, f.lng + 0.02, f.lat - 0.02, f.lat + 0.02]; hit = (await Promise.all(["ex", "its"].map(t => itsFetch(t, b).catch(() => [])))).flat().find(c => c.name === f.name); }
+      return { name: f.name, url: hit?.url };
+    }));
+    cctvPlay(cams.length ? cams : cctvNear.slice(0, 2));
+    $("#cctvFoot").textContent = (fav.length ? `모아보기 ${fav.length}개` : "가까운 2곳 표시 중 · ★로 골라 보세요") + " · " + hhmmss();
+  } catch (e) { $("#cctvList").innerHTML = `<div class="err">${esc(e.message || "CCTV 정보를 받지 못했습니다.")}</div>`; }
+}
+$("#cctvList").onclick = ev => {
+  const b = ev.target.closest(".bell"); if (!b) return;
+  const c = cctvNear[+b.dataset.i]; let fav = store.get("cctvFav", []);
+  if (fav.some(f => f.name === c.name)) fav = fav.filter(f => f.name !== c.name);
+  else { if (fav.length >= 4) fav.shift(); fav.push({ name: c.name, lat: c.lat, lng: c.lng }); }
+  store.set("cctvFav", fav);
+  cctvShow();
+};
+$("#cctvReload").onclick = cctvShow;
+
+/* ---------- 그림책 ---------- */
+let bookDocs = [], bookSkip = 0;
+function bookRender() {
+  if (!bookDocs.length) { $("#bookOut").innerHTML = '<div class="muted">추천할 책을 찾지 못했습니다.</div>'; return; }
+  const day = Math.floor(Date.now() / 864e5), pick = bookDocs[(day + bookSkip) % bookDocs.length]; // 하루에 한 권, 「다른 책 추천」으로 넘긴다
+  const cover = b => b.bookImageURL ? `<img src="${esc(String(b.bookImageURL).replace(/^http:/, "https:"))}" alt="" loading="lazy" onerror="this.remove()">` : "";
+  const link = b => b.bookDtlUrl || "https://search.naver.com/search.naver?query=" + encodeURIComponent(b.bookname);
+  $("#bookOut").innerHTML = `<div class="pick"><div class="cv">${cover(pick)}</div><div><div class="muted" style="font-size:12px">오늘 ${esc(KID)}에게 읽어 줄 책</div>
+      <b>${esc(pick.bookname)}</b><div class="muted" style="font-size:13px">${esc([pick.authors, pick.publisher].filter(Boolean).join(" · "))}</div></div></div>
+    <div class="strip">${bookDocs.map(b => `<a class="poster" href="${esc(link(b))}" target="_blank" rel="noopener">
+      <div class="img">${cover(b)}<span class="chip">${esc(b.ranking)}위</span></div><b>${esc(b.bookname)}</b>
+      <div class="meta">${esc(b.authors || "")}</div><div class="meta">${b.loan_count ? "대출 " + Number(b.loan_count).toLocaleString() + "회" : ""}</div></a>`).join("")}</div>`;
+}
+async function bookShow() {
+  const key = store.get("libKey", ""), age = $("#bookAge").value;
+  store.set("bookAge", age);
+  if (!key) {
+    bookDocs = ["달님이랑 숨바꼭질", "꼬마 구름의 하루", "아기 곰의 빨간 장화", "쿵쿵 누구 발소리일까", "무지개 물고기 친구들", "잘 자요 작은 별"].map((bookname, i) => ({ bookname, ranking: i + 1, authors: "예시 작가", publisher: "예시 출판사", loan_count: 900 - i * 110 }));
+    $("#bookFoot").innerHTML = DEMO; return bookRender();
+  }
+  $("#bookOut").innerHTML = '<div class="muted">인기 도서를 불러오는 중…</div>';
+  try {
+    const iso = d => d.toISOString().slice(0, 10);
+    const r = await fetch("https://data4library.kr/api/loanItemSrch?" + new URLSearchParams({ authKey: key, startDt: iso(new Date(Date.now() - 30 * 864e5)), endDt: iso(new Date()), age, addCode: 7, pageSize: 30, format: "json" }));
+    const j = (await r.json()).response || {};
+    if (j.error) throw new Error("정보나루: " + j.error);
+    bookDocs = (j.docs || []).map(d => d.doc).filter(Boolean);
+    $("#bookFoot").textContent = `최근 30일 · ${bookDocs.length}권`;
+    bookRender();
+  } catch (e) { $("#bookOut").innerHTML = `<div class="err">${esc(e.message || "도서 정보를 받지 못했습니다.")}</div>`; }
+}
+$("#bookAge").onchange = () => { bookSkip = 0; bookShow(); };
+$("#bookAgain").onclick = () => { bookSkip++; bookRender(); };
+
+/* ---------- 놀이터 ---------- */
+let playMap = null, playLayer = null, playMarkers = {};
+async function playAll() {
+  const c = store.get("kidParks", null);
+  if (c && Date.now() - c.t < 30 * 864e5) return c.rows;
+  const rows = [];
+  for (let page = 1; page <= 25; page++) { // 전국 어린이공원을 한 번 받아 30일간 저장해 둔다
+    const j = await api("https://api.data.go.kr/openapi/tn_pubr_public_cty_park_info_api", { pageNo: page, numOfRows: 1000, type: "json", parkSe: "어린이공원" });
+    items(j).forEach(x => { if (+x.latitude && +x.longitude) rows.push([x.parkNm, +(+x.latitude).toFixed(5), +(+x.longitude).toFixed(5), String(x.rdnmadr || x.lnmadr || "").slice(0, 40), String(x.amsmtFclty || "").slice(0, 50)]); });
+    if (page * 1000 >= (+j?.response?.body?.totalCount || 0)) break;
+  }
+  try { store.set("kidParks", { t: Date.now(), rows }); } catch {}
+  return rows;
+}
+async function playShow() {
+  const loc = getLoc();
+  try {
+    let rows;
+    if (!hasKey()) {
+      rows = [["한빛 어린이공원", 0.003, 0.004, "조합놀이대+그네"], ["새솔 어린이공원", -0.004, 0.002, "미끄럼틀+시소"], ["푸른숲 어린이공원", 0.006, -0.003, "조합놀이대+모래놀이터"], ["강변 어린이공원", -0.002, -0.007, "그네+흔들놀이기구"], ["중앙 어린이공원", 0.009, 0.006, ""]]
+        .map(([n, dy, dx, f], i) => [n, loc.lat + dy, loc.lng + dx, `예시로 ${20 + i * 9}`, f]);
+      $("#playFoot").innerHTML = DEMO;
+    } else {
+      $("#playList").innerHTML = '<div class="muted">어린이공원을 불러오는 중… (처음 한 번은 전국 자료를 받아 조금 걸립니다)</div>';
+      rows = await playAll();
+      $("#playFoot").textContent = `전국 어린이공원 ${rows.length.toLocaleString()}곳 중 가까운 곳`;
+    }
+    const near = rows.map(r => ({ name: r[0], lat: r[1], lng: r[2], addr: r[3], fac: r[4], km: distKm(loc.lat, loc.lng, r[1], r[2]) })).sort((a, b) => a.km - b.km).slice(0, 8);
+    $("#playList").innerHTML = near.map((p, i) => `<button data-i="${i}"><div class="nm">${esc(p.name)}</div>
+        ${p.fac ? `<div class="food">${esc(p.fac.replace(/\+/g, " · "))}</div>` : ""}<div class="meta">${fmtDist(p.km)} · ${esc(p.addr)}</div></button>`).join("") || '<div class="muted">주변에 어린이공원이 없습니다.</div>';
+    if (!hasMap()) return;
+    if (!playMap) { playMap = L.map("playMap").setView([loc.lat, loc.lng], 15); tiles().addTo(playMap); playLayer = L.layerGroup().addTo(playMap); }
+    playLayer.clearLayers(); playMarkers = {};
+    L.circleMarker([loc.lat, loc.lng], { radius: 8, color: "#fff", weight: 3, fillColor: "#2563eb", fillOpacity: 1 }).addTo(playLayer).bindTooltip("내 위치");
+    near.forEach((p, i) => { playMarkers[i] = L.circleMarker([p.lat, p.lng], { radius: 8, color: "#fff", weight: 2, fillColor: "#16a34a", fillOpacity: 1 }).addTo(playLayer).bindPopup(`<b>${esc(p.name)}</b><br>${esc(p.fac.replace(/\+/g, " · "))}<br>${esc(p.addr)}`); });
+    if (near.length) playMap.fitBounds(L.latLngBounds([[loc.lat, loc.lng], ...near.map(p => [p.lat, p.lng])]).pad(0.15));
+  } catch (e) { $("#playList").innerHTML = `<div class="err">${esc(e.message)}</div>`; }
+}
+$("#playList").onclick = ev => {
+  const b = ev.target.closest("button"), m = b && playMarkers[b.dataset.i]; if (!m) return;
+  playMap.setView(m.getLatLng(), 17); m.openPopup();
+};
+
+/* ---------- 국회 추적기 ---------- */
+const NA_AGE = 22; // 제22대 국회 (2024~2028)
+const VOTE_COLOR = { "찬성": "#16a34a", "반대": "#dc2626", "기권": "#d97706", "불참": "#6b7080" };
+async function naGet(svc, params) {
+  const key = store.get("naKey", ""), p = { Type: "json", pIndex: 1, pSize: key ? 20 : 5, AGE: NA_AGE, ...params };
+  if (key) p.KEY = key;
+  const r = await fetch("https://open.assembly.go.kr/portal/openapi/" + svc + "?" + new URLSearchParams(p));
+  const j = await r.json();
+  if (!j[svc]) { if (j?.RESULT?.CODE === "INFO-200") return []; throw new Error(j?.RESULT?.MESSAGE || "열린국회정보 오류"); }
+  return j[svc][1]?.row || [];
+}
+async function naShow() {
+  const name = $("#naName").value.trim() || store.get("naName", "");
+  if (!name) { $("#naOut").innerHTML = '<div class="muted">의원 이름을 입력하면 최근 본회의 표결과 대표발의 법안을 보여 드립니다.</div>'; return; }
+  $("#naName").value = name; store.set("naName", name);
+  $("#naOut").innerHTML = '<div class="muted">불러오는 중…</div>';
+  try {
+    const n = store.get("naKey", "") ? 10 : 5;
+    const [bills, recent] = await Promise.all([naGet("nzmimeepazxkubdpn", { PROPOSER: name, pSize: n }), naGet("ncocpgfiaoituanbr", { pSize: n })]);
+    const votes = await Promise.all(recent.map(b => naGet("nojepdqqaweusdfbi", { BILL_ID: b.BILL_ID, HG_NM: name, pSize: 5 }).then(r => ({ b, v: r[0]?.RESULT_VOTE_MOD || "", party: r[0]?.POLY_NM }), () => ({ b, v: "" }))));
+    const party = votes.find(v => v.party)?.party, tally = {};
+    votes.forEach(v => { if (v.v) tally[v.v] = (tally[v.v] || 0) + 1; });
+    $("#naSub").textContent = `제${NA_AGE}대 국회 · ${name}${party ? " (" + party + ")" : ""}`;
+    $("#naOut").innerHTML = `<h3 class="mini">최근 본회의 표결 ${votes.length}건</h3>
+      <div class="tally">${Object.entries(tally).map(([k, c]) => `<span class="vote" style="background:${VOTE_COLOR[k] || "#475569"}">${esc(k)} ${c}</span>`).join("") || '<span class="muted" style="font-size:13px">표결 기록이 없습니다. 이름을 확인해 주세요.</span>'}</div>
+      ${votes.map(({ b, v }) => `<div class="na-row"><div><a href="${esc(b.LINK_URL || "#")}" target="_blank" rel="noopener">${esc(b.BILL_NAME)}</a><small>${esc(b.PROC_DT || "")} · ${esc(b.PROC_RESULT_CD || "")} · 찬성 ${b.YES_TCNT ?? "–"} 반대 ${b.NO_TCNT ?? "–"}</small></div>
+        <span class="vote" style="background:${VOTE_COLOR[v] || "#9aa1b0"}">${esc(v || "기록 없음")}</span></div>`).join("")}
+      <h3 class="mini">대표발의 법안 (최근 ${bills.length}건)</h3>
+      ${bills.map(b => `<div class="na-row"><div><a href="${esc(b.DETAIL_LINK || "#")}" target="_blank" rel="noopener">${esc(b.BILL_NAME)}</a><small>${esc(b.PROPOSE_DT || "")} · ${esc(b.PROPOSER || "")}</small></div>
+        <span class="tag">${esc(b.PROC_RESULT || "계류 중")}</span></div>`).join("") || '<div class="muted">대표발의 법안이 없습니다.</div>'}`;
+    $("#naFoot").innerHTML = store.get("naKey", "") ? hhmmss() : '<span class="demo-tag">키 없음 · 5건씩</span>';
+  } catch (e) { $("#naOut").innerHTML = `<div class="err">${esc(e.message)}</div>`; }
+}
+$("#naGo").onclick = () => { store.set("naName", ""); naShow(); };
+$("#naName").onkeydown = e => { if (e.key === "Enter") { store.set("naName", ""); naShow(); } };
+
+/* ---------- 레시피 ---------- */
+async function rcpShow() {
+  const raw = $("#rcpIng").value.trim() || store.get("rcpIng", "두부, 계란");
+  $("#rcpIng").value = raw; store.set("rcpIng", raw);
+  const ings = raw.split(/[,\s]+/).filter(Boolean), key = store.get("foodKey", "") || "sample";
+  $("#rcpOut").innerHTML = '<div class="muted">레시피를 찾는 중…</div>';
+  try {
+    const url = `https://openapi.foodsafetykorea.go.kr/api/${encodeURIComponent(key)}/COOKRCP01/json/1/${key === "sample" ? 5 : 100}` + (ings[0] && key !== "sample" ? `/RCP_PARTS_DTLS=${encodeURIComponent(ings[0])}` : "");
+    const j = await (await fetch(url)).json(), body = j.COOKRCP01 || {};
+    if (!body.row) { const c = body.RESULT || j.RESULT; if (c?.CODE !== "INFO-200") throw new Error(c?.MSG || "레시피 정보를 받지 못했습니다."); }
+    const list = (body.row || []).map(x => ({ x, hit: ings.filter(i => String(x.RCP_PARTS_DTLS).includes(i)) })).sort((a, b) => b.hit.length - a.hit.length).slice(0, 6);
+    $("#rcpOut").innerHTML = list.map(({ x, hit }) => {
+      const img = x.ATT_FILE_NO_MAIN ? String(x.ATT_FILE_NO_MAIN).replace(/^http:/, "https:") : "";
+      const steps = Array.from({ length: 20 }, (_, i) => String(x["MANUAL" + String(i + 1).padStart(2, "0")] || "").replace(/^\d+\.\s*/, "").replace(/[a-z]$/, "").trim()).filter(Boolean);
+      return `<details class="rcp"><summary>${img ? `<img src="${esc(img)}" alt="" loading="lazy" onerror="this.className='noimg';this.removeAttribute('src')">` : '<span class="noimg"></span>'}
+        <div><b>${esc(x.RCP_NM)}</b><div class="meta">${esc([x.RCP_PAT2, x.RCP_WAY2, x.INFO_ENG ? Math.round(x.INFO_ENG) + "kcal" : ""].filter(Boolean).join(" · "))}</div>
+        <div class="meta">${hit.length ? "가진 재료: " + hit.map(h => `<span class="tag" style="margin:0 4px 0 0">${esc(h)}</span>`).join("") : "가진 재료가 들어가지 않습니다"}</div></div></summary>
+        <ol>${steps.map(t => `<li>${esc(t)}</li>`).join("")}</ol>${x.RCP_PARTS_DTLS ? `<p>재료: ${esc(String(x.RCP_PARTS_DTLS).replace(/\n/g, " "))}</p>` : ""}</details>`;
+    }).join("") || '<div class="muted">이 재료로 만들 수 있는 레시피를 찾지 못했습니다.</div>';
+    $("#rcpFoot").innerHTML = key === "sample" ? '<span class="demo-tag">샘플 5개 안에서 추천</span>' : `「${esc(ings[0] || "")}」 포함 레시피 중 추천`;
+  } catch (e) { $("#rcpOut").innerHTML = `<div class="err">${esc(e.message || "레시피 정보를 받지 못했습니다.")}</div>`; }
+}
+$("#rcpGo").onclick = rcpShow;
+$("#rcpIng").onkeydown = e => { if (e.key === "Enter") rcpShow(); };
+
+/* ---------- 시작 ---------- */
+function start() {
+  $("#notice").hidden = hasKey();
+  aptData = null;
+  $("#busFoot").textContent = ""; $("#tourFoot").textContent = ""; $("#aptFoot").textContent = "";
+  $("#locLabel").textContent = getLoc().label;
+  const g = store.get("gas", null);
+  if (g) { $("#gasFuel").value = g.fuel; $("#gasRadius").value = g.radius; }
+  busShow();
+  parkShow(); gasShow(); restInit();
+  bmShow(); culShow(); archShow();
+  document.querySelectorAll(".kid").forEach(e => e.textContent = KID);
+  $("#bookAge").value = store.get("bookAge", "0");
+  goShow(); gpShow(); cctvShow(); bookShow(); playShow(); naShow(); rcpShow();
+  tourRoll();
+  const saved = store.get("apt", null);
+  if (saved?.code) { $("#aptCode").value = saved.code; $("#aptGu").value = SEOUL.some(([c]) => c === saved.code) ? saved.code : ""; }
+  aptGo();
+}
+start();
+</script>
+</body>
+</html>
