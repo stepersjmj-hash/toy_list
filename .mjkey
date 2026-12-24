@@ -1,0 +1,11 @@
+# mjkey run -- python server.py 가 넣어 주는 키 (이름만 적는다 — 값 없음)
+# 키 저장소(mjkey list)에 있는 이름만 켜 둔다. 저장소에 키를 넣은 뒤 # 을 지운다.
+OPINET_API_KEY
+DATA_GO_KR_API_KEY
+SEOUL_OPENAPI_KEY
+SEOUL_SUBWAY_API_KEY
+VWORLD_API_KEY
+ITS_API_KEY
+DATA4LIBRARY_API_KEY
+#ASSEMBLY_API_KEY
+FOODSAFETY_API_KEY

@@ -5,13 +5,28 @@
 ## 구성
 
 - `index.html` — 화면 전부(HTML·CSS·JS). 차트는 직접 그린 SVG, 지도는 Leaflet 1.9.4 + OSM 타일, 좌표 변환은 proj4 (둘 다 unpkg CDN).
-- `server.py` — 표준 라이브러리만 쓰는 로컬 서버. 정적 파일 서빙 + 오피넷·브이월드 중계(`/proxy/opinet/…`, `/proxy/vworld/…`). 허용 목록(`ALLOW`) 밖은 404.
-- `.claude/launch.json` — 미리보기 서버(`python server.py`, 이름 `board`, 포트 8765).
+- `server.py` — 표준 라이브러리만 쓰는 로컬 서버. 정적 파일 서빙 + API 중계(`/proxy/<이름>/…`, 허용 목록 `UPSTREAM` 밖은 404) + `/keys.json`(키 있음/없음만). 포트는 `PORT` 환경 변수로 바꿀 수 있다.
+- `.mjkey` — `mjkey run` 이 넣어 줄 키 이름 목록(값 없음, 커밋함).
+- `.claude/launch.json` — 미리보기 서버(`mjkey run -- python server.py`, 이름 `board`, 포트 8765).
 
 ## 실행
 
-`python server.py` 후 http://localhost:8765 로 연다. 주유소 카드만 `server.py` 가 꼭 필요하고(오피넷이 CORS 미허용), 나머지는 아무 정적 서버로도 된다.
+`mjkey run -- python server.py` 후 http://localhost:8765 로 연다(키 없이 예시만 볼 때는 `python server.py`). 주유소 카드만 `server.py` 가 꼭 필요하고(오피넷이 CORS 미허용), 나머지는 아무 정적 서버로도 된다.
 인증키가 없는 카드는 예시(샘플) 데이터로 동작한다. 키는 `KEY_FIELDS` 에 모여 있다: 공공데이터포털(`key`), 서울 열린데이터광장(`seoulKey`), 서울 실시간 지하철(`subwayKey`, 일반 키와 별개), 오피넷(`opinetKey`), 브이월드(`vworldKey`), ITS(`itsKey`), 정보나루(`libKey`), 열린국회정보(`naKey`, 선택), 식품안전나라(`foodKey`, 선택). 모두 localStorage 의 `board.` 접두어. 휴게소는 키 `test` 로 된다.
+
+## 인증키 (mjkey)
+
+키는 중앙 저장소 keys(`mjkey`)에 두고 `mjkey run` 이 환경 변수로 넣는다. 값은 서버에만 있고 브라우저로 가지 않는다.
+
+- 흐름: 화면이 시작할 때 `/keys.json` 으로 어떤 키가 있는지만 받아 `SRV` 에 둔다 → `store.get(키이름)` 이 로컬 값이 없고 서버에 있으면 표식 `@mjkey@` 를 돌려준다 → `window.fetch` 래퍼가 표식이 든 주소를 `/proxy/<이름>/…` 으로 돌린다 → `server.py` 가 표식을 실제 값으로 바꿔 부른다.
+- 화면의 "인증키 설정"에 직접 넣은 값(localStorage)이 있으면 그쪽이 우선이고, 전처럼 브라우저가 직접 부른다. 대화상자는 `store.raw()` 로 읽어 표식이 저장되지 않게 한다.
+- 화면 키 이름 → 환경 변수(= keys 저장소의 이름): `key` → `DATA_GO_KR_API_KEY`, `seoulKey` → `SEOUL_OPENAPI_KEY`, `subwayKey` → `SEOUL_SUBWAY_API_KEY`, `opinetKey` → `OPINET_API_KEY`, `vworldKey` → `VWORLD_API_KEY`, `itsKey` → `ITS_API_KEY`, `libKey` → `DATA4LIBRARY_API_KEY`, `naKey` → `ASSEMBLY_API_KEY`, `foodKey` → `FOODSAFETY_API_KEY`.
+- 새 키를 붙일 때: 사용자가 터미널에서 `mjkey set <이름>` → `.mjkey` 에서 그 줄의 `#` 을 지운다. `.mjkey` 에는 저장소에 있는 이름만 켜 둔다.
+- 새 API 호스트를 쓰면 `server.py` 의 `UPSTREAM` 과 `index.html` 의 `UPSTREAM` 양쪽에 같은 이름으로 추가한다.
+- GitHub Pages 에는 서버가 없어 이 방식이 동작하지 않는다(전처럼 화면에 직접 넣은 키만).
+- 2026-12-24 기준 `ASSEMBLY_API_KEY` 만 빼고 모두 저장소에 있고 `.mjkey` 에 켜져 있다.
+- 실제 키로 확인한 카드(2026-12-24): 버스(TAGO·서울), 지하철, 주차, 주유소, 여행지, 실거래가, 서울 버스 위치, 건축인허가(브이월드 좌표 포함), 착한가격업소, CCTV(영상 재생), 놀이터, 레시피.
+- 아직 안 되는 것: 문화행사(포털에서 상세·신청 화면이 404 라 활용신청을 못 함 → 403), 그림책(정보나루 키 승인 대기 — "API 활성화 상태가아닙니다").
 
 ## 데이터 소스 (경로만 적힌 것은 `https://apis.data.go.kr/`, 브라우저 직접 호출 — CORS 허용 확인함)
 
@@ -25,7 +40,7 @@
 | 여행지 | `B551011/KorService2/areaBasedList2` | KorService1 은 폐지됨(400) |
 | 주차 실시간 | `http://openapi.seoul.go.kr:8088/{키}/json/GetParkingInfo/1/1000/` | 서울 시영주차장 약 120곳, 좌표 없음, http 전용. 키 `sample` 은 1~5건만 |
 | 주차장 좌표 | `…/GetParkInfo/{from}/{to}/` | `LAT`·`LOT`(0 인 곳 있음), `PKLT_CD` 로 조인, 7일 캐시 |
-| 주유소 | `https://www.opinet.co.kr/api/aroundAll.do` | `code`(키)·`x`·`y`(KATEC)·`radius`(≤5000)·`prodcd`·`sort=1`·`out=json`. CORS 없음 → `server.py` 중계 |
+| 주유소 | `https://www.opinet.co.kr/api/aroundAll.do` | `code`(키)·`x`·`y`(KATEC)·`radius`(≤5000)·`prodcd`·`sort=1`·`out=json`. CORS 없음 → `server.py` 중계. 상표 항목은 `POLL_DIV_CD` |
 | 휴게소 위치 | `https://data.ex.co.kr/openapi/locationinfo/locationinfoRest` | `key=test&type=json`, 페이지당 최대 99건, `pageSize` 가 전체 페이지 수 |
 | 휴게소 대표음식 | `https://data.ex.co.kr/openapi/restinfo/restBestfoodList` | `bestfoodyn=Y` 로 거름, `stdRestCd` 로 위치와 조인, 24시간 캐시 |
 | 주소 검색 | `https://nominatim.openstreetmap.org/search` | 위치 설정 대화상자에서만, 키 없음 |
@@ -45,7 +60,7 @@
 | 역지오코딩 | `https://nominatim.openstreetmap.org/reverse` | `myRegion()` — 내 위치의 시도·시군구 이름 |
 | 실거래가 | `1613000/RTMSDataSvcAptTrade/getRTMSDataSvcAptTrade` | XML 전용, `LAWD_CD`(5자리)·`DEAL_YMD` |
 
-인증키는 사용자가 페이지의 "인증키 설정"에 직접 넣고 localStorage(`board.key`)에만 저장한다. 코드·문서에 키를 넣지 않는다.
+코드·문서에 키를 넣지 않는다. 키는 mjkey(위 절) 또는 페이지의 "인증키 설정"(localStorage)으로만 들어온다.
 
 ## 함정
 
@@ -55,10 +70,11 @@
 - 응답의 `items` 는 결과가 없으면 빈 문자열, 1건이면 배열이 아닌 객체로 온다 — `items()` 헬퍼로 정규화.
 - 실거래가는 해제 거래(`cdealType`)를 제외하고, 이번 달은 신고 기한 때문에 건수가 적다.
 - 인증키를 URLSearchParams 로 인코딩하므로 Encoding 키가 들어오면 먼저 디코딩한다.
-- 실제 인증키로는 아직 검증하지 못했다(주소·CORS·예시 데이터 화면만 확인). 주차(샘플 키)와 휴게소는 실제 응답으로 확인했다.
-- 새 카드 3개(버스 위치·문화행사·건축인허가)는 주소가 살아 있는 것(401)과 예시 데이터 화면만 확인했다. 응답 항목명은 실제 키로 한 번 확인할 것.
+- 문화행사 응답 항목명은 아직 실제 키로 확인하지 못했다(활용신청이 되면 확인할 것).
 - 건축인허가 응답에는 좌표가 없다. 키 없는 Nominatim 은 한국 지번 주소를 못 찾아서(빈 결과) 브이월드 지오코더를 쓴다. 브이월드 키가 없으면 목록만 나온다.
-- 마지막 7개 카드 중 실제 응답으로 확인한 것: 지하철(샘플 키), 국회(키 없이), 레시피(샘플 키). 착한가격업소·CCTV·그림책·놀이터는 주소가 살아 있는 것과 예시 화면만 확인.
+- 어린이공원 표준데이터 응답은 `response` 로 감싸지 않고 `{header, body:{items:{item}}}` 로 온다 — `items()` 가 둘 다 받는다. 빈 결과는 `board.kidParks` 에 저장하지 않는다.
+- ITS 는 월 호출 한도가 작다(개발용 100건, 운영용 1,000건). CCTV 목록은 구역별로 30분 저장(`board.cctvCache`)하고, 「새로고침」 버튼만 강제로 다시 부른다.
+- 공공데이터포털 활용신청은 2026-12-24 에 버스(TAGO 2종)·서울 버스 3종·관광·실거래가·건축인허가·법정동·착한가격업소·도시공원 11개를 했다. 새 API 를 쓰면 같은 계정으로 활용신청을 추가해야 한다.
 - Git Bash 의 curl 에 한글 인자를 그대로 주면 깨져서 빈 결과가 온다. 한글이 들어가는 호출은 python urllib 로 인코딩해서 시험할 것.
 - Nominatim 은 도로명 주소는 건물 단위로 찾지만 지번 주소는 동 단위로만 찾는다(`place_rank < 26` 은 버림). 그래서 착한가격업소(도로명)는 키 없이 되고, 건축인허가(지번)는 브이월드 키가 필요하다. 1초에 1건으로 늦춰 부른다.
 - 지하철 「지연」 여부는 이 API 에 없다. 막차(`lstcarAt`)와 다음 열차 안내만 한다.

@@ -641,8 +641,12 @@
 "use strict";
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+// 서버(server.py)가 mjkey 로 받은 키: 이름별 있음/없음만 온다. 값은 브라우저로 오지 않고,
+// 키 자리에 MJ 표식을 넣어 /proxy 로 보내면 서버가 실제 값으로 바꿔 부른다.
+const SRV = {}, MJ = "@mjkey@";
 const store = {
-  get(k, d) { try { const v = JSON.parse(localStorage.getItem("board." + k)); return v ?? d; } catch { return d; } },
+  raw(k, d) { try { const v = JSON.parse(localStorage.getItem("board." + k)); return v ?? d; } catch { return d; } },
+  get(k, d) { const v = this.raw(k, d); return !v && SRV[k] ? MJ : v; },
   set(k, v) { localStorage.setItem("board." + k, JSON.stringify(v)); },
 };
 const hasKey = () => !!store.get("key", "");
@@ -650,6 +654,25 @@ const hhmmss = () => new Date().toLocaleTimeString("ko-KR", { hour12: false });
 const DEMO = '<span class="demo-tag">예시 데이터</span>';
 
 /* ---------- 공통 API 호출 ---------- */
+const UPSTREAM = [ // server.py 의 UPSTREAM 과 같은 이름
+  ["https://apis.data.go.kr/", "datago"], ["https://api.data.go.kr/", "datago2"], ["https://api.odcloud.kr/", "odcloud"],
+  ["http://ws.bus.go.kr/api/rest/", "seoulbus"], ["http://openapi.seoul.go.kr:8088/", "seoulopen"],
+  ["http://swopenapi.seoul.go.kr/api/subway/", "subway"], ["https://openapi.its.go.kr:9443/", "its"],
+  ["https://data4library.kr/api/", "lib"], ["https://open.assembly.go.kr/portal/openapi/", "na"],
+  ["https://openapi.foodsafetykorea.go.kr/api/", "food"],
+];
+const rawFetch = window.fetch.bind(window);
+window.fetch = (u, o) => {
+  if (typeof u === "string" && (u.includes(MJ) || u.includes(encodeURIComponent(MJ)))) {
+    const m = UPSTREAM.find(([b]) => u.toLowerCase().startsWith(b));
+    if (m) u = "/proxy/" + m[1] + "/" + u.slice(m[0].length);
+  }
+  return rawFetch(u, o);
+};
+async function loadServerKeys() {
+  if (location.protocol !== "http:") return; // 정적 호스팅(Pages)에는 서버가 없다
+  try { const r = await rawFetch("/keys.json"); if (r.ok) Object.assign(SRV, await r.json()); } catch {}
+}
 async function api(path, params, type = "json") {
   let k = store.get("key", "");
   try { if (/%[0-9A-Fa-f]{2}/.test(k)) k = decodeURIComponent(k); } catch {}
@@ -709,13 +732,19 @@ function seoulArrivals(list) {
   }));
   return out;
 }
-const items = j => { const b = j?.response?.body?.items, it = Array.isArray(b) ? b : b?.item; return !it ? [] : Array.isArray(it) ? it : [it]; };
+const items = j => { const b = (j?.response ?? j)?.body?.items, it = Array.isArray(b) ? b : b?.item; return !it ? [] : Array.isArray(it) ? it : [it]; };
 function dgKey() { let k = store.get("key", ""); try { if (/%[0-9A-Fa-f]{2}/.test(k)) k = decodeURIComponent(k); } catch {} return k; }
 
 /* ---------- 인증키 ---------- */
 const dlg = $("#keyDlg");
 const KEY_FIELDS = { key: "#keyInput", seoulKey: "#seoulKeyInput", opinetKey: "#opinetKeyInput", vworldKey: "#vworldKeyInput", subwayKey: "#subwayKeyInput", itsKey: "#itsKeyInput", libKey: "#libKeyInput", naKey: "#naKeyInput", foodKey: "#foodKeyInput" };
-function openKey() { for (const [k, sel] of Object.entries(KEY_FIELDS)) $(sel).value = store.get(k, ""); dlg.showModal(); }
+function openKey() {
+  for (const [k, sel] of Object.entries(KEY_FIELDS)) {
+    const el = $(sel); el.value = store.raw(k, "");
+    if (SRV[k]) el.placeholder = "mjkey 에서 받아 씁니다 — 비워 두세요";
+  }
+  dlg.showModal();
+}
 $("#openKey").onclick = openKey; $("#openKey2").onclick = openKey;
 $("#keyCancel").onclick = () => dlg.close();
 $("#keySave").onclick = () => { for (const [k, sel] of Object.entries(KEY_FIELDS)) store.set(k, $(sel).value.trim()); dlg.close(); start(); };
@@ -1214,13 +1243,13 @@ $("#parkBody").onclick = async ev => {
 const KATEC = "+proj=tmerc +lat_0=38 +lon_0=128 +k=0.9999 +x_0=400000 +y_0=600000 +ellps=bessel +units=m +no_defs +towgs84=-115.80,474.99,674.11,1.16,-2.31,-1.63,6.43";
 const BRAND = { SKE: "SK에너지", GSC: "GS칼텍스", HDO: "HD현대오일뱅크", SOL: "S-OIL", RTO: "알뜰주유소", RTX: "알뜰(고속도로)", NHO: "농협알뜰", ETC: "자가상표", E1G: "E1", SKG: "SK가스" };
 const GAS_DEMO = [["한빛 셀프주유소", "RTO", 1598, 820], ["중앙로 주유소", "SOL", 1612, 1340], ["새솔 에너지", "GSC", 1625, 460], ["강변 셀프주유소", "HDO", 1639, 2210], ["푸른숲 주유소", "SKE", 1655, 1780]]
-  .map(([OS_NM, POLL_DIV_CO, PRICE, DISTANCE]) => ({ OS_NM, POLL_DIV_CO, PRICE, DISTANCE }));
+  .map(([OS_NM, POLL_DIV_CD, PRICE, DISTANCE]) => ({ OS_NM, POLL_DIV_CD, PRICE, DISTANCE }));
 
 function gasRender(list) {
   const top = list.slice(0, 5), min = top[0]?.PRICE;
   $("#gasOut").innerHTML = top.map((g, i) => `<div class="prow">
       <div class="gname"><span class="rank${i === 0 ? " top" : ""}">${i + 1}</span>
-        <div><div class="nm">${esc(g.OS_NM)}</div><div class="meta">${esc(BRAND[g.POLL_DIV_CO] || g.POLL_DIV_CO || "")} · ${fmtDist(g.DISTANCE / 1000)}</div></div></div>
+        <div><div class="nm">${esc(g.OS_NM)}</div><div class="meta">${esc(BRAND[g.POLL_DIV_CD] || g.POLL_DIV_CD || "")} · ${fmtDist(g.DISTANCE / 1000)}</div></div></div>
       <div class="big${i === 0 ? " ok" : ""}">${Number(g.PRICE).toLocaleString()}<small>원/L</small></div>
       <div class="diff">${i === 0 ? "최저가" : "+" + (g.PRICE - min).toLocaleString() + "원"}</div>
     </div>`).join("") || '<div class="muted">반경 안에 주유소가 없거나, 오피넷 키가 올바르지 않습니다. 반경을 넓혀 보세요.</div>';
@@ -1755,7 +1784,17 @@ async function gpShow() {
 
 /* ---------- 교통 CCTV ---------- */
 let cctvHls = [], cctvNear = [];
+// ITS 는 월 호출 한도가 작다(개발용 100건). 같은 구역 목록은 30분 동안 저장해 두고 다시 쓴다.
+let cctvForce = false;
 async function itsFetch(type, box) {
+  const id = type + ":" + box.map(v => v.toFixed(2)).join(","), cache = store.get("cctvCache", {});
+  if (!cctvForce && cache[id] && Date.now() - cache[id].t < 30 * 60e3) return cache[id].rows;
+  const rows = await itsFetchRaw(type, box);
+  for (const k of Object.keys(cache)) if (Date.now() - cache[k].t > 30 * 60e3) delete cache[k];
+  if (rows.length) { cache[id] = { t: Date.now(), rows }; try { store.set("cctvCache", cache); } catch {} }
+  return rows;
+}
+async function itsFetchRaw(type, box) {
   const r = await fetch("https://openapi.its.go.kr:9443/cctvInfo?" + new URLSearchParams({ apiKey: store.get("itsKey", ""), type, cctvType: 1, minX: box[0], maxX: box[1], minY: box[2], maxY: box[3], getType: "json" }));
   const t = (await r.text()).trim();
   if (t.startsWith("<")) { // getType=json 이어도 XML 로 오는 경우가 있다
@@ -1815,7 +1854,7 @@ $("#cctvList").onclick = ev => {
   store.set("cctvFav", fav);
   cctvShow();
 };
-$("#cctvReload").onclick = cctvShow;
+$("#cctvReload").onclick = async () => { cctvForce = true; try { await cctvShow(); } finally { cctvForce = false; } };
 
 /* ---------- 그림책 ---------- */
 let bookDocs = [], bookSkip = 0;
@@ -1855,14 +1894,14 @@ $("#bookAgain").onclick = () => { bookSkip++; bookRender(); };
 let playMap = null, playLayer = null, playMarkers = {};
 async function playAll() {
   const c = store.get("kidParks", null);
-  if (c && Date.now() - c.t < 30 * 864e5) return c.rows;
+  if (c?.rows?.length && Date.now() - c.t < 30 * 864e5) return c.rows;
   const rows = [];
   for (let page = 1; page <= 25; page++) { // 전국 어린이공원을 한 번 받아 30일간 저장해 둔다
     const j = await api("https://api.data.go.kr/openapi/tn_pubr_public_cty_park_info_api", { pageNo: page, numOfRows: 1000, type: "json", parkSe: "어린이공원" });
     items(j).forEach(x => { if (+x.latitude && +x.longitude) rows.push([x.parkNm, +(+x.latitude).toFixed(5), +(+x.longitude).toFixed(5), String(x.rdnmadr || x.lnmadr || "").slice(0, 40), String(x.amsmtFclty || "").slice(0, 50)]); });
-    if (page * 1000 >= (+j?.response?.body?.totalCount || 0)) break;
+    if (page * 1000 >= (+(j?.response ?? j)?.body?.totalCount || 0)) break;
   }
-  try { store.set("kidParks", { t: Date.now(), rows }); } catch {}
+  if (rows.length) try { store.set("kidParks", { t: Date.now(), rows }); } catch {} // 빈 결과는 저장하지 않는다
   return rows;
 }
 async function playShow() {
@@ -1975,7 +2014,7 @@ function start() {
   if (saved?.code) { $("#aptCode").value = saved.code; $("#aptGu").value = SEOUL.some(([c]) => c === saved.code) ? saved.code : ""; }
   aptGo();
 }
-start();
+loadServerKeys().then(start);
 </script>
 </body>
 </html>
