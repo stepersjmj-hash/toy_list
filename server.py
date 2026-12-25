@@ -28,7 +28,6 @@ UPSTREAM = {
     "vworld": ("https://api.vworld.kr/req/", "VWORLD_API_KEY", "vworldKey"),
     "its": ("https://openapi.its.go.kr:9443/", "ITS_API_KEY", "itsKey"),
     "lib": ("https://data4library.kr/api/", "DATA4LIBRARY_API_KEY", "libKey"),
-    "na": ("https://open.assembly.go.kr/portal/openapi/", "ASSEMBLY_API_KEY", "naKey"),
     "food": ("https://openapi.foodsafetykorea.go.kr/api/", "FOODSAFETY_API_KEY", "foodKey"),
 }
 HOSTS = {f"localhost:{PORT}", f"127.0.0.1:{PORT}"}

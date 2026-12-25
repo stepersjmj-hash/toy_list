@@ -168,6 +168,10 @@
   dialog label small { font-weight: 400; color: var(--sub); }
 
   /* 버스 위치 · 건축인허가 지도 */
+  .minimap { height: 240px; border-radius: 14px; overflow: hidden; z-index: 0; background: var(--line); }
+  .card > .minimap { margin: 0 20px 16px; }
+  .pinlabel { background: #fff; border: 0; border-radius: 8px; box-shadow: 0 1px 4px rgba(0,0,0,.25); color: #1f2937; font-size: 12px; font-weight: 700; padding: 2px 6px; }
+  .pinlabel::before { display: none; }
   #busMap, #archMap { height: 400px; border-radius: 14px; overflow: hidden; z-index: 0; background: var(--line); }
   .legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--sub); margin-top: 10px; }
   .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 5px; }
@@ -230,15 +234,7 @@
   .pick .cv img { width: 100%; height: 100%; object-fit: cover; display: block; }
   .pick b { font-size: 17px; display: block; }
 
-  /* 국회 · 레시피 */
-  .vote { font-size: 12px; font-weight: 700; border-radius: 6px; padding: 2px 8px; color: #fff; white-space: nowrap; }
-  .tally { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 4px; }
-  .na-row { display: flex; justify-content: space-between; gap: 10px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
-  .na-row:last-child { border-bottom: 0; }
-  .na-row a { color: inherit; text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
-  .na-row a:hover { color: var(--accent); }
-  .na-row small { color: var(--sub); display: block; font-size: 12px; }
-  .na-row > div { min-width: 0; }
+  /* 레시피 */
   .rcp { border: 1px solid var(--line); border-radius: 12px; margin-bottom: 8px; overflow: hidden; }
   .rcp summary { display: flex; gap: 12px; align-items: center; padding: 10px; cursor: pointer; list-style: none; }
   .rcp summary::-webkit-details-marker { display: none; }
@@ -269,7 +265,7 @@
   <div class="locbar">📍 내 위치 <b id="locLabel"></b><button class="btn ghost" data-loc>위치 변경</button></div>
 
   <nav class="jump" aria-label="카드 바로가기">
-    <a href="#go">출발 전 안내</a><a href="#bus">버스 전광판</a><a href="#park">주차장</a><a href="#gas">주유소</a><a href="#tour">여행지</a><a href="#apt">실거래가</a><a href="#rest">휴게소</a><a href="#bm">버스 위치</a><a href="#cul">문화행사</a><a href="#arch">새 건물</a><a href="#gp">착한가격</a><a href="#cctv">CCTV</a><a href="#book">그림책</a><a href="#play">놀이터</a><a href="#na">국회</a><a href="#rcp">레시피</a>
+    <a href="#go">출발 전 안내</a><a href="#bus">버스 전광판</a><a href="#park">주차장</a><a href="#gas">주유소</a><a href="#tour">여행지</a><a href="#apt">실거래가</a><a href="#rest">휴게소</a><a href="#bm">버스 위치</a><a href="#cul">문화행사</a><a href="#arch">새 건물</a><a href="#gp">착한가격</a><a href="#cctv">CCTV</a><a href="#book">그림책</a><a href="#play">놀이터</a><a href="#rcp">레시피</a>
   </nav>
 
   <div class="notice" id="httpsNote" hidden>
@@ -314,6 +310,7 @@
         <button class="btn ghost" id="busChange">정류장 변경</button>
       </div>
       <div class="body" id="busBody"></div>
+      <div id="busStopMap" class="minimap" hidden></div>
       <div class="foot"><span id="busSrc">국토교통부(TAGO) 버스도착정보</span><span id="busFoot"></span></div>
     </section>
 
@@ -324,7 +321,11 @@
         <div class="txt"><h2>공영주차장 빈자리 알림</h2><div class="sub">내 위치에서 가까운 순 · 🔔를 켜면 알려 줍니다</div></div>
         <button class="btn ghost" data-loc>위치 변경</button>
       </div>
+      <div class="body" style="flex:none;padding-bottom:0">
+        <select id="parkRegion" aria-label="지역" style="width:100%"><option value="">내 위치 기준</option></select>
+      </div>
       <div class="body" id="parkBody"></div>
+      <div id="parkMap" class="minimap" hidden></div>
       <div class="foot"><span>서울은 서울 열린데이터광장 시영주차장 · 그 밖은 한국교통안전공단 주차정보</span><span id="parkFoot"></span></div>
     </section>
 
@@ -346,6 +347,7 @@
           </select>
         </div>
         <div id="gasOut"></div>
+        <div id="gasMap" class="minimap" style="margin-top:12px" hidden></div>
       </div>
       <div class="foot"><span>한국석유공사 오피넷</span><span id="gasFoot"></span></div>
     </section>
@@ -387,6 +389,8 @@
           <button class="btn primary" id="aptGo">조회</button>
         </div>
         <div id="aptOut"></div>
+        <div id="aptMapMsg" class="muted" style="margin-top:12px;font-size:13px" hidden></div>
+        <div id="aptMap" class="minimap" style="height:420px;margin-top:8px" hidden></div>
       </div>
       <div class="foot"><span>국토교통부 아파트 매매 실거래가 자료</span><span id="aptFoot"></span></div>
     </section>
@@ -537,22 +541,6 @@
       <div class="foot"><span>전국도시공원정보 표준데이터</span><span id="playFoot"></span></div>
     </section>
 
-    <!-- 국회 -->
-    <section class="card" id="na">
-      <div class="head">
-        <div class="ico">🏛️</div>
-        <div class="txt"><h2>국회의원 표결 · 발의법안 추적기</h2><div class="sub" id="naSub">제22대 국회</div></div>
-      </div>
-      <div class="body">
-        <div class="form-row">
-          <input type="text" id="naName" class="grow" placeholder="의원 이름 (예: 홍길동)" aria-label="의원 이름">
-          <button class="btn primary" id="naGo">조회</button>
-        </div>
-        <div id="naOut"></div>
-      </div>
-      <div class="foot"><span>열린국회정보</span><span id="naFoot"></span></div>
-    </section>
-
     <!-- 레시피 -->
     <section class="card" id="rcp">
       <div class="head">
@@ -602,10 +590,6 @@
   <label for="libKeyInput">도서관 정보나루 <small>— 그림책</small></label>
   <input type="password" id="libKeyInput" placeholder="data4library.kr 인증키" autocomplete="off">
   <p class="muted" style="font-size:12px;margin:6px 0 0"><a href="https://www.data4library.kr" target="_blank" rel="noopener">data4library.kr</a> 회원가입 후 「인증키 신청」(승인 필요).</p>
-
-  <label for="naKeyInput">열린국회정보 <small>— 국회 추적기 (선택)</small></label>
-  <input type="password" id="naKeyInput" placeholder="open.assembly.go.kr 인증키" autocomplete="off">
-  <p class="muted" style="font-size:12px;margin:6px 0 0">없어도 최근 5건씩은 보입니다. <a href="https://open.assembly.go.kr" target="_blank" rel="noopener">open.assembly.go.kr</a>에서 발급하면 더 많이 보입니다.</p>
 
   <label for="foodKeyInput">식품안전나라 <small>— 레시피 (선택)</small></label>
   <input type="password" id="foodKeyInput" placeholder="foodsafetykorea.go.kr 인증키" autocomplete="off">
@@ -659,7 +643,7 @@ const UPSTREAM = [ // server.py 의 UPSTREAM 과 같은 이름
   ["https://apis.data.go.kr/", "datago"], ["https://api.data.go.kr/", "datago2"], ["https://api.odcloud.kr/", "odcloud"],
   ["http://ws.bus.go.kr/api/rest/", "seoulbus"], ["http://openapi.seoul.go.kr:8088/", "seoulopen"],
   ["http://swopenapi.seoul.go.kr/api/subway/", "subway"], ["https://openapi.its.go.kr:9443/", "its"],
-  ["https://data4library.kr/api/", "lib"], ["https://open.assembly.go.kr/portal/openapi/", "na"],
+  ["https://data4library.kr/api/", "lib"],
   ["https://openapi.foodsafetykorea.go.kr/api/", "food"],
 ];
 const rawFetch = window.fetch.bind(window);
@@ -740,7 +724,7 @@ function dgKey() { let k = store.get("key", ""); try { if (/%[0-9A-Fa-f]{2}/.tes
 
 /* ---------- 인증키 ---------- */
 const dlg = $("#keyDlg");
-const KEY_FIELDS = { key: "#keyInput", seoulKey: "#seoulKeyInput", opinetKey: "#opinetKeyInput", vworldKey: "#vworldKeyInput", subwayKey: "#subwayKeyInput", itsKey: "#itsKeyInput", libKey: "#libKeyInput", naKey: "#naKeyInput", foodKey: "#foodKeyInput" };
+const KEY_FIELDS = { key: "#keyInput", seoulKey: "#seoulKeyInput", opinetKey: "#opinetKeyInput", vworldKey: "#vworldKeyInput", subwayKey: "#subwayKeyInput", itsKey: "#itsKeyInput", libKey: "#libKeyInput", foodKey: "#foodKeyInput" };
 function openKey() {
   for (const [k, sel] of Object.entries(KEY_FIELDS)) {
     const el = $(sel); el.value = store.raw(k, "");
@@ -816,11 +800,42 @@ function busShow() {
     $("#busChange").hidden = false;
   }
   busTick();
+  busStopPin();
   busTimer = setInterval(() => { if (!document.hidden) busTick(); }, hasKey() ? 30000 : 5000);
 }
 
+// 선택한 정류장을 지도에 찍는다. 좌표 없이 저장된 예전 정류장은 이름으로 한 번 다시 찾아 채운다
+async function busStopPin() {
+  let stop = store.get("stop", null);
+  if (!hasKey() || !stop) return miniMap("busStopMap", []);
+  if (!stop.lat && !stop.noGeo) {
+    try {
+      const list = stop.city === "seoul"
+        ? (await seoulApi("stationinfo/getStationByName", { stSrch: stop.name })).map(s => ({ nodeid: s.arsId, gpslati: +s.tmY, gpslong: +s.tmX }))
+        : items(await api("1613000/BusSttnInfoInqireService/getSttnNoList", { cityCode: stop.city, nodeNm: stop.name, numOfRows: 40, pageNo: 1, _type: "json" }));
+      const s = list.find(x => String(x.nodeid) === String(stop.id)), cur = store.get("stop", null);
+      if (cur && cur.id === stop.id) { stop = { ...cur, ...(s && +s.gpslati ? { lat: +s.gpslati, lng: +s.gpslong } : { noGeo: 1 }) }; store.set("stop", stop); }
+    } catch { return miniMap("busStopMap", []); }
+  }
+  const mine = { lat: stop.lat, lng: stop.lng, label: stop.name + (stop.no ? " · " + stop.no : ""), tag: stop.name, color: "#2563eb" };
+  miniMap("busStopMap", stop.lat ? [mine] : []); // 내 위치는 넣지 않는다(멀면 지도가 너무 넓어진다)
+  if (!stop.lat) return;
+  // 주변 정류장도 함께 찍어, 눌러서 바로 바꿀 수 있게 한다
+  try {
+    const k = stop.city + ":" + stop.id;
+    if (!busNear[k]) busNear[k] = stop.city === "seoul"
+      ? (await seoulApi("stationinfo/getStationByPos", { tmX: stop.lng, tmY: stop.lat, radius: 400 })).filter(s => +s.arsId > 0).map(s => ({ id: s.arsId, name: s.stationNm, no: s.arsId, lat: +s.gpsY, lng: +s.gpsX }))
+      : items(await api("1613000/BusSttnInfoInqireService/getCrdntPrxmtSttnList", { gpsLati: stop.lat, gpsLong: stop.lng, numOfRows: 50, pageNo: 1, _type: "json" })).filter(s => String(s.citycode) === String(stop.city)).map(s => ({ id: s.nodeid, name: s.nodenm, no: s.nodeno ?? "", lat: +s.gpslati, lng: +s.gpslong }));
+    const cur = store.get("stop", null);
+    if (!cur || cur.id !== stop.id || $("#busName")) return; // 받는 동안 정류장을 바꿨거나 검색 화면으로 갔으면 버린다
+    const near = busNear[k].filter(n => String(n.id) !== String(stop.id)).slice(0, 30);
+    miniMap("busStopMap", [...near.map(n => ({ lat: n.lat, lng: n.lng, label: `${n.name} ${n.no} — 눌러서 이 정류장으로`, color: "#94a3b8", click: () => { store.set("stop", { city: stop.city, ...n }); busShow(); } })), mine]);
+  } catch {}
+}
+const busNear = {};
 async function busSetup() {
   clearInterval(busTimer);
+  miniMap("busStopMap", []);
   $("#busSub").textContent = "정류장을 골라 주세요";
   $("#busFoot").textContent = "";
   $("#busBody").innerHTML = `
@@ -838,16 +853,14 @@ async function busSetup() {
     try {
       const list = city === "seoul"
         ? (await seoulApi("stationinfo/getStationByName", { stSrch: name })).filter(s => s.arsId && s.arsId !== "0").slice(0, 60)
-            .map(s => ({ nodeid: s.arsId, nodenm: s.stNm, nodeno: s.arsId }))
+            .map(s => ({ nodeid: s.arsId, nodenm: s.stNm, nodeno: s.arsId, gpslati: +s.tmY, gpslong: +s.tmX })) // 서울 API 의 tmX·tmY 는 경도·위도다
         : items(await api("1613000/BusSttnInfoInqireService/getSttnNoList", { cityCode: city, nodeNm: name, numOfRows: 40, pageNo: 1, _type: "json" }));
       $("#busMsg").textContent = list.length ? "정류장을 선택하세요. 같은 이름이면 정류장 번호로 방향을 구분합니다." : "검색 결과가 없습니다.";
       $("#busRes").innerHTML = list.map((s, i) => `<button class="btn" data-i="${i}">${esc(s.nodenm)}<small>${esc(s.nodeno ?? "")}</small></button>`).join("");
-      $("#busRes").onclick = ev => {
-        const b = ev.target.closest("button"); if (!b) return;
-        const s = list[+b.dataset.i];
-        store.set("stop", { city, id: s.nodeid, name: s.nodenm, no: s.nodeno ?? "" });
-        busShow();
-      };
+      const pick = s => { store.set("stop", { city, id: s.nodeid, name: s.nodenm, no: s.nodeno ?? "", lat: +s.gpslati || 0, lng: +s.gpslong || 0 }); busShow(); };
+      $("#busRes").onclick = ev => { const b = ev.target.closest("button"); if (b) pick(list[+b.dataset.i]); };
+      // 검색된 정류장을 지도에도 찍는다. 점을 눌러도 선택된다
+      miniMap("busStopMap", list.map(s => ({ lat: +s.gpslati, lng: +s.gpslong, label: `${s.nodenm} ${s.nodeno ?? ""} — 눌러서 선택`, color: "#2563eb", click: () => pick(s) })));
     } catch (e) { $("#busMsg").innerHTML = `<span class="err">${esc(e.message)}</span>`; }
   };
   $("#busFind").onclick = find;
@@ -941,7 +954,7 @@ const median = a => { if (!a.length) return null; const s = [...a].sort((x, y) =
 const sizeOk = { all: () => true, s: a => a <= 60, m: a => a > 60 && a <= 85, l: a => a > 85 };
 
 async function aptMonth(code, ym, isCurrent) {
-  const ck = "apt." + code + "." + ym;
+  const ck = "apt2." + code + "." + ym; // 2: 지번 포함
   if (!isCurrent) { try { const c = JSON.parse(sessionStorage.getItem(ck)); if (c) return c; } catch {} }
   const out = [];
   for (let page = 1; page <= 5; page++) {
@@ -951,7 +964,7 @@ async function aptMonth(code, ym, isCurrent) {
       if (t("cdealType")(el)) return; // 해제(취소)된 거래 제외
       const amount = parseInt(t("dealAmount")(el).replace(/,/g, ""), 10);
       if (!amount) return;
-      out.push({ name: t("aptNm")(el), amount, area: parseFloat(t("excluUseAr")(el)) || 0, m: +t("dealMonth")(el), d: +t("dealDay")(el), dong: t("umdNm")(el), floor: t("floor")(el), ym });
+      out.push({ name: t("aptNm")(el), amount, area: parseFloat(t("excluUseAr")(el)) || 0, m: +t("dealMonth")(el), d: +t("dealDay")(el), dong: t("umdNm")(el), jibun: t("jibun")(el), floor: t("floor")(el), ym });
     });
     const total = +(doc.querySelector("totalCount")?.textContent || 0);
     if (page * 1000 >= total) break;
@@ -1034,7 +1047,44 @@ function renderApt(months, perMonth, size) {
   pick(rows.indexOf(last));
 }
 
-let aptData = null;
+let aptData = null, aptMapRun = 0;
+// 거래가 많은 단지를 지도에. 실거래가 응답에는 좌표가 없어 「시군구 + 동 + 지번」을 브이월드로 좌표로 바꾼다(결과는 저장)
+async function aptMap(perMonth, size, code) {
+  const run = ++aptMapRun, msg = t => { $("#aptMapMsg").hidden = !t; $("#aptMapMsg").textContent = t || ""; };
+  miniMap("aptMap", []); msg("");
+  if (!hasKey() || !code) return;
+  if (!store.get("vworldKey", "")) return msg("브이월드 인증키를 넣으면 거래가 많은 단지를 지도에 보여 드립니다.");
+  const by = new Map();
+  perMonth.flat().filter(t => sizeOk[size](t.area) && t.jibun).forEach(t => { const k = t.dong + " " + t.jibun; if (!by.has(k)) by.set(k, { name: t.name, k, a: [] }); by.get(k).a.push(t.amount); });
+  const top = [...by.values()].sort((x, y) => y.a.length - x.a.length).slice(0, 15);
+  if (!top.length) return;
+  try {
+    const names = store.get("sggName", {});
+    if (!names[code]) { // 시군구 이름(예: 경기도 성남시 분당구). 서울은 목록에서, 그 밖은 브이월드 행정구역(시군구)에서 코드로 찾는다
+      const gu = SEOUL.find(([c]) => c === code);
+      let nm = gu ? "서울특별시 " + gu[1] : "";
+      for (let i = 0; !nm && i < 3; i++) { // 가끔 「인증키 정보가 올바르지 않습니다」가 섞여 와서 몇 번 다시 부른다
+        const r = await fetch("/proxy/vworld/data?" + new URLSearchParams({ service: "data", request: "GetFeature", data: "LT_C_ADSIGG_INFO", attrFilter: "sig_cd:=:" + code, geometry: "false", format: "json", size: 1, key: store.get("vworldKey", "") }));
+        if (r.status === 404 || r.status === 501) throw new Error("단지 지도는 「python server.py」로 실행해야 나옵니다.");
+        nm = (await r.json())?.response?.result?.featureCollection?.features?.[0]?.properties?.full_nm || "";
+        if (!nm) await new Promise(r => setTimeout(r, 500));
+      }
+      if (run !== aptMapRun) return;
+      if (!nm) return msg("이 시군구의 이름을 찾지 못해 지도를 그리지 못했습니다.");
+      names[code] = nm; store.set("sggName", names);
+    }
+    msg("단지 위치를 찾는 중…");
+    const pins = [];
+    for (const c of top) {
+      let ll = null;
+      for (let i = 0; i < 2; i++) { try { ll = await geocode(`${names[code]} ${c.k}`, "parcel"); break; } catch (e) { if (i) throw e; await new Promise(r => setTimeout(r, 500)); } } // 브이월드가 가끔 키 오류를 섞어 준다
+      if (run !== aptMapRun) return;
+      if (ll) pins.push({ lat: ll[0], lng: ll[1], tag: eok(median(c.a)), label: `${c.name} · 중위 ${eok(median(c.a))} · 12개월 ${c.a.length}건`, color: "#7c3aed" });
+    }
+    miniMap("aptMap", pins);
+    msg(pins.length ? `거래가 많은 단지 ${pins.length}곳 · 표시는 12개월 중위 매매가 · 점을 누르면 단지 이름과 거래 건수` : "단지 위치를 찾지 못했습니다.");
+  } catch (e) { if (run === aptMapRun) msg("지도: " + e.message); }
+}
 async function aptGo() {
   const code = $("#aptCode").value.trim(), size = $("#aptSize").value, months = lastMonths(12);
   if (!hasKey()) {
@@ -1048,19 +1098,42 @@ async function aptGo() {
   $("#aptGo").disabled = true;
   try {
     const perMonth = await Promise.all(months.map((ym, i) => aptMonth(code, ym, i === months.length - 1)));
-    aptData = { months, perMonth };
+    aptData = { months, perMonth, code };
     store.set("apt", { code });
     const gu = SEOUL.find(([c]) => c === code);
-    $("#aptSub").textContent = (gu ? "서울 " + gu[1] : "코드 " + code) + " · 최근 12개월 아파트 매매";
+    $("#aptSub").textContent = (gu ? "서울 " + gu[1] : store.get("sggName", {})[code] || "코드 " + code) + " · 최근 12개월 아파트 매매";
     $("#aptFoot").textContent = "이번 달은 신고 기한(30일) 때문에 건수가 적게 보입니다";
     renderApt(months, perMonth, size);
+    aptMap(perMonth, size, code);
   } catch (e) {
     $("#aptOut").innerHTML = `<div class="err">${esc(e.message)}</div>`;
   } finally { $("#aptGo").disabled = false; }
 }
+// 내 위치가 속한 시군구로 실거래가를 맞춘다. 브이월드 키가 있으면 좌표로 바로 찾고(구까지 정확), 없으면 주소 이름으로 찾는다
+let aptLocRun = 0;
+async function aptFollowLoc() {
+  if (!hasKey()) return;
+  const run = ++aptLocRun, loc = getLoc();
+  let code = "";
+  try {
+    if (store.get("vworldKey", "")) {
+      for (let i = 0; !code && i < 3; i++) { // 가끔 키 오류가 섞여 와서 몇 번 다시 부른다
+        const r = await fetch("/proxy/vworld/data?" + new URLSearchParams({ service: "data", request: "GetFeature", data: "LT_C_ADSIGG_INFO", geomFilter: `POINT(${loc.lng} ${loc.lat})`, crs: "EPSG:4326", geometry: "false", format: "json", size: 1, key: store.get("vworldKey", "") }));
+        if (!r.ok) break;
+        const p = (await r.json())?.response?.result?.featureCollection?.features?.[0]?.properties;
+        if (p?.sig_cd) { code = String(p.sig_cd); store.set("sggName", { ...store.get("sggName", {}), [code]: p.full_nm }); }
+        else await new Promise(r => setTimeout(r, 500));
+      }
+    }
+    if (!code) { const cds = await sggCodes(await myRegion()); if (cds.length === 1) code = cds[0]; }
+  } catch {}
+  if (run !== aptLocRun || !code || code === $("#aptCode").value.trim()) return;
+  $("#aptCode").value = code; $("#aptGu").value = SEOUL.some(([c]) => c === code) ? code : "";
+  aptGo();
+}
 $("#aptGo").onclick = aptGo;
 $("#aptCode").onkeydown = e => { if (e.key === "Enter") aptGo(); };
-$("#aptSize").onchange = () => { if (aptData) renderApt(aptData.months, aptData.perMonth, $("#aptSize").value); else aptGo(); };
+$("#aptSize").onchange = () => { if (aptData) { renderApt(aptData.months, aptData.perMonth, $("#aptSize").value); aptMap(aptData.perMonth, $("#aptSize").value, aptData.code); } else aptGo(); };
 
 /* ---------- 내 위치 ---------- */
 const DEFAULT_LOC = { lat: 37.5665, lng: 126.978, label: "서울시청 (기본 위치)" };
@@ -1071,6 +1144,50 @@ function distKm(lat1, lng1, lat2, lng2) {
 }
 const fmtDist = km => km < 1 ? Math.round(km * 1000) + "m" : km.toFixed(1) + "km";
 const hasMap = () => typeof L !== "undefined";
+// 카드 안의 작은 지도. pins: [{lat, lng, label, color, tag(항상 보이는 짧은 글), click}], me: 내 위치(파란 점)
+const miniMaps = {};
+function miniMap(id, pins, me) {
+  const el = document.getElementById(id); if (!el) return;
+  pins = (pins || []).filter(p => p.lat > 30 && p.lng > 120);
+  if (!hasMap() || !pins.length) { el.hidden = true; return; }
+  el.hidden = false;
+  let m = miniMaps[id];
+  if (!m) { const map = locClick(L.map(id, { scrollWheelZoom: false })); tiles().addTo(map); m = miniMaps[id] = { map, layer: L.layerGroup().addTo(map), key: "" }; }
+  m.layer.clearLayers();
+  if (me) L.circleMarker([me.lat, me.lng], { radius: 7, color: "#fff", weight: 3, fillColor: "#2563eb", fillOpacity: 1 }).addTo(m.layer).bindTooltip("내 위치");
+  pins.forEach(p => {
+    const mk = L.circleMarker([p.lat, p.lng], { radius: 9, color: "#fff", weight: 2, fillColor: p.color || "#e8590c", fillOpacity: 0.95 }).addTo(m.layer);
+    if (p.tag) mk.bindTooltip(esc(p.tag), { permanent: true, direction: "top", offset: [0, -8], className: "pinlabel" });
+    else mk.bindTooltip(esc(p.label));
+    if (p.tag) mk.bindPopup(esc(p.label));
+    if (p.click) mk.on("click", p.click);
+  });
+  const pts = [...pins.map(p => [p.lat, p.lng]), ...(me ? [[me.lat, me.lng]] : [])], key = JSON.stringify(pts);
+  m.map.invalidateSize();
+  if (key !== m.key) { m.key = key; pts.length > 1 ? m.map.fitBounds(L.latLngBounds(pts).pad(0.12), { maxZoom: 17 }) : m.map.setView(pts[0], 16); } // 같은 자리면 사용자가 옮긴 화면을 건드리지 않는다
+}
+// 지도의 빈 곳을 누르면 그 자리를 내 위치로 정할 수 있다(점·말풍선·확대 버튼을 누른 것은 제외)
+function locClick(map) {
+  map.on("click", e => {
+    if (e.originalEvent?.target?.closest?.(".leaflet-interactive, .leaflet-marker-icon, .leaflet-popup, .leaflet-control")) return;
+    const { lat, lng } = e.latlng, b = document.createElement("button");
+    b.className = "btn primary"; b.type = "button"; b.textContent = "📍 여기를 내 위치로";
+    const pop = L.popup({ closeButton: false, minWidth: 10 }).setLatLng(e.latlng).setContent(b).openOn(map);
+    b.onclick = () => { map.closePopup(pop); setLocAt(lat, lng); };
+  });
+  return map;
+}
+async function setLocAt(lat, lng) {
+  const l = { lat, lng, label: `지도에서 고른 위치 (${lat.toFixed(4)}, ${lng.toFixed(4)})` };
+  store.set("loc", l); locChanged();
+  try { // 좌표 대신 동네 이름으로 바꿔 적는다(못 찾으면 좌표 그대로)
+    const r = await fetch("https://nominatim.openstreetmap.org/reverse?" + new URLSearchParams({ lat, lon: lng, format: "jsonv2", zoom: 17, "accept-language": "ko" }));
+    const a = (await r.json())?.address || {};
+    const nm = [a.borough || a.city_district || a.city || a.county, a.suburb || a.quarter || a.neighbourhood || a.town || a.village, a.road].filter(Boolean).join(" ");
+    const cur = getLoc();
+    if (nm && cur.lat === lat && cur.lng === lng) { store.set("loc", { ...l, label: nm + " 부근" }); $("#locLabel").textContent = nm + " 부근"; }
+  } catch {}
+}
 const tiles = () => L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "&copy; OpenStreetMap" });
 
 const locDlg = $("#locDlg");
@@ -1133,6 +1250,7 @@ function locChanged() {
   if (culItems) culRender();
   if (!hasKey()) archShow();
   gpShow(); cctvShow(); playShow();
+  aptFollowLoc();
 }
 
 /* ---------- 주차장 빈자리 ---------- */
@@ -1177,10 +1295,14 @@ function notify(title, body) {
   parkToast = `🔔 ${title} — ${body} (${hhmmss()})`;
   try { if ("Notification" in window && Notification.permission === "granted") new Notification(title, { body }); } catch {}
 }
-function parkRender(lots) {
+// 경기도 시군 — 고르면 내 위치와 상관없이 그 지역의 공영주차장을 본다
+const GG = "수원시 성남시 의정부시 안양시 부천시 광명시 평택시 동두천시 안산시 고양시 과천시 구리시 남양주시 오산시 시흥시 군포시 의왕시 하남시 용인시 파주시 이천시 안성시 김포시 화성시 광주시 양주시 포천시 여주시 연천군 가평군 양평군".split(" ");
+function parkRender(lots, n = 5, me = getLoc()) {
   const watch = store.get("parkWatch", {});
-  const near = lots.slice(0, 5);
+  const near = lots.slice(0, n);
   lots.forEach(l => { if (watch[l.id] && !near.includes(l)) near.push(l); });
+  miniMap("parkMap", near.map(l => ({ lat: l.lat, lng: l.lng, tag: l.free == null ? "–" : l.free === 0 ? "만차" : String(l.free), label: `${l.name} · ${l.free == null ? "실시간 없음" : l.free === 0 ? "만차" : "빈자리 " + l.free + "대"}`,
+    color: l.free == null ? "#64748b" : l.free <= 3 ? "#dc2626" : "#16a34a" })), me);
   const rows = near.map(l => {
     const used = l.total ? Math.min(100, Math.round((100 * (l.total - (l.free ?? 0))) / l.total)) : 0;
     const cls = l.free == null ? "" : l.free <= 3 ? "bad" : used > 80 ? "mid" : "ok";
@@ -1208,37 +1330,46 @@ async function prkAll(op, params, maxPages) {
   return out;
 }
 async function sggCodes(reg) { // 내 위치의 시군구 코드(5자리)들 — 구가 있는 시(수원·성남 등)는 구마다 코드가 달라 모두 모은다
-  const c = store.get("sggCode", null);
-  if (c && c.k === reg.full && c.cds) return c.cds;
+  const all = store.get("sggCodes", {});
+  if (all[reg.full]) return all[reg.full];
   const j = await api("1741000/StanReginCd/getStanReginCdList", { type: "json", pageNo: 1, numOfRows: 1000, flag: "Y", locatadd_nm: reg.full });
   let cds = [...new Set((j?.StanReginCd?.[1]?.row || []).filter(r => String(r.locatadd_nm).startsWith(reg.full) && String(r.region_cd).slice(5) === "00000" && String(r.region_cd).slice(2, 5) !== "000").map(r => String(r.region_cd).slice(0, 5)))];
   cds = cds.filter(x => !(x[4] === "0" && cds.some(y => y !== x && y.slice(0, 4) === x.slice(0, 4)))).sort().slice(0, 6); // 구가 있으면 시 자체 코드는 뺀다
-  if (cds.length) store.set("sggCode", { k: reg.full, cds });
+  if (cds.length) store.set("sggCodes", { ...all, [reg.full]: cds });
   return cds;
 }
 const prkEach = async (op, cds, maxPages) => (await Promise.all(cds.map(cd => prkAll(op, { sigunguCd: cd }, maxPages)))).flat();
-async function prkLots(cds) { // 시설·요금은 잘 안 바뀌므로 시군구별로 7일 저장
-  const c = store.get("prkLots", null);
-  const cd = cds.join(",");
-  if (c && c.cd === cd && c.v === 2 && Date.now() - c.t < 7 * 864e5) return c.rows;
+async function prkLots(cds) { // 공영 시설·요금은 잘 안 바뀌므로 지역별로 7일 저장(최근 8개 지역까지)
+  const cd = cds.join(","), c = store.get("prkLots", null), m = c?.v === 3 ? c.m : {};
+  if (m[cd] && Date.now() - m[cd].t < 7 * 864e5) return m[cd].rows;
   const [st, op] = await Promise.all([prkEach("PrkSttusInfo", cds, 5), prkEach("PrkOprInfo", cds, 5).catch(() => [])]);
   const fee = {};
   op.forEach(o => { const b = o.basic_info || o, t = +pk(b, /chrge_bs_time/i), w = +pk(b, /chrge_bs_chrge/i); if (w > 0) fee[pk(o, /center_id/i)] = `${t || ""}분 ${w.toLocaleString()}원`.replace(/^분 /, ""); }); // 0원은 미입력인 곳이 많아 믿지 않는다
-  const rows = st.map(x => { const id = pk(x, /center_id/i); return [String(id), pk(x, /plce_nm/i), +pk(x, /entrc_la/i), +pk(x, /entrc_lo/i), +pk(x, /cmprt_co/i) || 0, fee[id] || pk(x, /chrge_se_nm/i) || "", /공영/.test(pk(x, /manage_agent_nm/i) || "") ? 1 : 0]; }).filter(r => r[0] && r[1]);
-  if (rows.length) try { store.set("prkLots", { cd, v: 2, t: Date.now(), rows }); } catch {}
+  const rows = st.filter(x => /공영/.test(pk(x, /manage_agent_nm/i) || "")) // 민영·부설은 저장하지 않는다(실시간이 있으면 실시간 응답으로 보여 준다)
+    .map(x => { const id = pk(x, /center_id/i); return [String(id), pk(x, /plce_nm/i), +pk(x, /entrc_la/i), +pk(x, /entrc_lo/i), +pk(x, /cmprt_co/i) || 0, fee[id] || pk(x, /chrge_se_nm/i) || ""]; }).filter(r => r[0] && r[1]);
+  if (st.length) {
+    m[cd] = { t: Date.now(), rows };
+    Object.keys(m).sort((x, y) => m[y].t - m[x].t).slice(8).forEach(k => delete m[k]);
+    try { store.set("prkLots", { v: 3, m }); } catch {}
+  }
   return rows;
 }
 async function parkNation(reg) {
   const cds = await sggCodes(reg);
   if (!cds.length) throw new Error(`「${reg.full}」의 시군구 코드를 찾지 못했습니다. 「위치 변경」으로 위치를 다시 잡아 주세요.`);
   const [rows, live] = await Promise.all([prkLots(cds), prkEach("PrkRealtimeInfo", cds, 2)]);
-  const now = {};
-  live.forEach(x => { const free = +pk(x, /available/i); if (free >= 0) now[pk(x, /center_id/i)] = [free, +pk(x, /lots_total/i) || 0]; });
-  const loc = getLoc();
-  return rows.filter(r => now[r[0]] || r[6]).map(([id, name, lat, lng, total, fee]) => ({ // 민영·부설은 실시간이 있을 때만
-    id: "n:" + id, name, total: total || now[id]?.[1] || 0, free: now[id] ? now[id][0] : null, fee,
-    km: lat > 30 && lng > 120 ? distKm(loc.lat, loc.lng, lat, lng) : null,
-  })).sort((a, b) => (a.free == null) - (b.free == null) || (a.km ?? 1e9) - (b.km ?? 1e9)); // 실시간이 있는 곳을 앞에
+  const now = {}, loc = getLoc(), km = (lat, lng) => lat > 30 && lng > 120 ? distKm(loc.lat, loc.lng, lat, lng) : null;
+  live.forEach(x => { // 전체 0면·빈자리 0대로 오는 곳은 값이 안 들어온 것이라 실시간으로 치지 않는다
+    const free = +pk(x, /available/i), total = +pk(x, /lots_total/i) || 0;
+    if (free >= 0 && (free > 0 || total > 0)) now[pk(x, /center_id/i)] = { free, total, x };
+  });
+  const lots = rows.map(([id, name, lat, lng, total, fee]) => { const n = now[id]; if (n) n.used = 1; return { id: "n:" + id, name, total: total || n?.total || 0, free: n ? n.free : null, fee, lat, lng, km: km(lat, lng) }; });
+  Object.entries(now).forEach(([id, n]) => { // 시설 목록에 없거나 민영·부설이어도 실시간이 오는 곳은 실시간 응답의 이름·좌표로 넣는다
+    if (n.used) return;
+    const lat = +pk(n.x, /entrc_la/i), lng = +pk(n.x, /entrc_lo/i);
+    lots.push({ id: "n:" + id, name: pk(n.x, /plce_nm/i) || "주차장", total: n.total, free: n.free, fee: "", lat, lng, km: km(lat, lng) });
+  });
+  return lots.sort((a, b) => (a.free == null) - (b.free == null) || (a.km ?? 1e9) - (b.km ?? 1e9)); // 실시간이 있는 곳을 앞에
 }
 function parkWatchCheck(lots) { // 알림: 만차였다가 자리가 생기면, 또는 3대 이하로 줄면
   const watch = store.get("parkWatch", {});
@@ -1253,11 +1384,14 @@ function parkWatchCheck(lots) { // 알림: 만차였다가 자리가 생기면, 
 }
 async function parkTick() {
   try {
-    const reg = hasKey() ? await myRegion().catch(() => null) : null;
+    const pick = store.get("parkRegion", "");
+    if (pick && !hasKey()) throw new Error("지역을 골라 보려면 공공데이터포털 인증키가 필요합니다. 「내 위치 기준」으로 바꾸면 서울 샘플이 나옵니다.");
+    const reg = pick ? { sido: "경기도", full: "경기도 " + pick } : hasKey() ? await myRegion().catch(() => null) : null;
     if (reg?.sido && !reg.sido.includes("서울")) {
       const lots = await parkNation(reg);
+      if (pick !== store.get("parkRegion", "")) return; // 받는 동안 지역을 바꿨으면 버린다
       parkWatchCheck(lots);
-      parkRender(lots);
+      parkRender(lots, pick ? 8 : 5, pick ? null : getLoc()); // 고른 지역은 내 위치와 멀 수 있어 지도에 내 위치를 넣지 않는다
       $("#parkFoot").textContent = `${reg.full} · 실시간 ${lots.filter(l => l.free != null).length}곳 · 1분마다 새로고침 · ${hhmmss()}`;
       return;
     }
@@ -1268,7 +1402,7 @@ async function parkTick() {
       return {
         id: String(x.PKLT_CD), name: x.PKLT_NM, total,
         free: live ? Math.max(0, total - (x.NOW_PRK_VHCL_CNT || 0)) : null,
-        km: c ? distKm(loc.lat, loc.lng, c[0], c[1]) : null,
+        km: c ? distKm(loc.lat, loc.lng, c[0], c[1]) : null, lat: c ? +c[0] : 0, lng: c ? +c[1] : 0,
         fee: x.PAY_YN === "N" ? "무료" : x.BSC_PRK_CRG ? `${x.BSC_PRK_HR}분 ${x.BSC_PRK_CRG.toLocaleString()}원` : "",
       };
     }).sort((a, b) => (a.km ?? 1e9) - (b.km ?? 1e9));
@@ -1277,9 +1411,13 @@ async function parkTick() {
     $("#parkFoot").innerHTML = store.get("seoulKey", "") ? "1분마다 새로고침 · " + hhmmss() : '<span class="demo-tag">샘플 5곳 (실시간)</span>';
   } catch (e) {
     $("#parkBody").innerHTML = `<div class="err">${esc(e.message)}</div>`;
+    miniMap("parkMap", []);
   }
 }
+$("#parkRegion").innerHTML = '<option value="">내 위치 기준</option><optgroup label="경기도">' + GG.map(g => `<option>${g}</option>`).join("") + "</optgroup>";
+$("#parkRegion").onchange = e => { store.set("parkRegion", e.target.value); $("#parkBody").innerHTML = '<div class="muted">주차장을 찾는 중…</div>'; parkShow(); };
 function parkShow() {
+  $("#parkRegion").value = store.get("parkRegion", "");
   clearInterval(parkTimer);
   parkTick();
   parkTimer = setInterval(() => parkTick(), 60000);
@@ -1305,7 +1443,13 @@ const GAS_DEMO = [["한빛 셀프주유소", "RTO", 1598, 820], ["중앙로 주�
   .map(([OS_NM, POLL_DIV_CD, PRICE, DISTANCE]) => ({ OS_NM, POLL_DIV_CD, PRICE, DISTANCE }));
 
 function gasRender(list) {
-  const top = list.slice(0, 5), min = top[0]?.PRICE;
+  const top = list.slice(0, 5), min = top[0]?.PRICE, loc = getLoc();
+  miniMap("gasMap", top.map((g, i) => {
+    let lat = 0, lng = 0;
+    if (+g.GIS_X_COOR && typeof proj4 !== "undefined") [lng, lat] = proj4(KATEC).inverse([+g.GIS_X_COOR, +g.GIS_Y_COOR]); // 오피넷 좌표(KATEC) -> 위경도
+    else if (!g.GIS_X_COOR) { const a = i * 1.3, d = g.DISTANCE / 111000; lat = loc.lat + d * Math.sin(a); lng = loc.lng + d * Math.cos(a) / Math.cos(loc.lat * Math.PI / 180); } // 예시 데이터는 거리만 있어 둘레에 흩어 놓는다
+    return { lat, lng, tag: `${i + 1}. ${Number(g.PRICE).toLocaleString()}`, label: `${g.OS_NM} · ${Number(g.PRICE).toLocaleString()}원`, color: i === 0 ? "#16a34a" : "#e8590c" };
+  }), loc);
   $("#gasOut").innerHTML = top.map((g, i) => `<div class="prow">
       <div class="gname"><span class="rank${i === 0 ? " top" : ""}">${i + 1}</span>
         <div><div class="nm">${esc(g.OS_NM)}</div><div class="meta">${esc(BRAND[g.POLL_DIV_CD] || g.POLL_DIV_CD || "")} · ${fmtDist(g.DISTANCE / 1000)}</div></div></div>
@@ -1329,6 +1473,7 @@ async function gasShow() {
     $("#gasFoot").textContent = "조회 " + hhmmss();
   } catch (e) {
     $("#gasOut").innerHTML = `<div class="err">${esc(e.message)}</div>`;
+    miniMap("gasMap", []);
   }
 }
 $("#gasFuel").onchange = gasShow; $("#gasRadius").onchange = gasShow;
@@ -1382,7 +1527,7 @@ async function restInit() {
     $("#restFoot").textContent = `대표 음식이 등록된 휴게소 ${restAreas.length}곳`;
     if (hasMap()) {
       const loc = getLoc();
-      restMap = L.map("restMap").setView([36.3, 127.8], 7);
+      restMap = locClick(L.map("restMap")).setView([36.3, 127.8], 7);
       tiles().addTo(restMap);
       restAreas.forEach(a => {
         restMarkers[a.cd] = L.circleMarker([a.lat, a.lng], { radius: 7, color: "#fff", weight: 2, fillColor: "#e8590c", fillOpacity: 0.95 }).addTo(restMap)
@@ -1402,7 +1547,7 @@ let bmap = null, bmLayer = null, bmLine = null, bmTimer = null, bmPathFor = null
 const bmMsg = t => { $("#bmMsg").hidden = !t; $("#bmMsg").innerHTML = t || ""; };
 function bmEnsure() {
   if (bmap || !hasMap()) return !!bmap;
-  bmap = L.map("busMap").setView([37.5665, 126.978], 12);
+  bmap = locClick(L.map("busMap")).setView([37.5665, 126.978], 12);
   tiles().addTo(bmap);
   bmLayer = L.layerGroup().addTo(bmap);
   return true;
@@ -1558,7 +1703,7 @@ const archMsg = t => { $("#archMsg").hidden = !t; $("#archMsg").innerHTML = t ||
 function archEnsure() {
   if (archMap || !hasMap()) return !!archMap;
   const loc = getLoc();
-  archMap = L.map("archMap").setView([loc.lat, loc.lng], 14);
+  archMap = locClick(L.map("archMap")).setView([loc.lat, loc.lng], 14);
   tiles().addTo(archMap);
   archLayer = L.layerGroup().addTo(archMap);
   return true;
@@ -1826,7 +1971,7 @@ async function gpLoad(region) {
 function gpEnsure() {
   if (gpMap || !hasMap()) return !!gpMap;
   const loc = getLoc();
-  gpMap = L.map("gpMap").setView([loc.lat, loc.lng], 14);
+  gpMap = locClick(L.map("gpMap")).setView([loc.lat, loc.lng], 14);
   tiles().addTo(gpMap);
   gpLayer = L.layerGroup().addTo(gpMap);
   return true;
@@ -2038,7 +2183,7 @@ async function playShow() {
     $("#playList").innerHTML = near.map((p, i) => `<button data-i="${i}"><div class="nm">${esc(p.name)}</div>
         ${p.fac ? `<div class="food">${esc(p.fac.replace(/\+/g, " · "))}</div>` : ""}<div class="meta">${fmtDist(p.km)} · ${esc(p.addr)}</div></button>`).join("") || '<div class="muted">주변에 어린이공원이 없습니다.</div>';
     if (!hasMap()) return;
-    if (!playMap) { playMap = L.map("playMap").setView([loc.lat, loc.lng], 15); tiles().addTo(playMap); playLayer = L.layerGroup().addTo(playMap); }
+    if (!playMap) { playMap = locClick(L.map("playMap")).setView([loc.lat, loc.lng], 15); tiles().addTo(playMap); playLayer = L.layerGroup().addTo(playMap); }
     playLayer.clearLayers(); playMarkers = {};
     L.circleMarker([loc.lat, loc.lng], { radius: 8, color: "#fff", weight: 3, fillColor: "#2563eb", fillOpacity: 1 }).addTo(playLayer).bindTooltip("내 위치");
     near.forEach((p, i) => { playMarkers[i] = L.circleMarker([p.lat, p.lng], { radius: 8, color: "#fff", weight: 2, fillColor: "#16a34a", fillOpacity: 1 }).addTo(playLayer).bindPopup(`<b>${esc(p.name)}</b><br>${esc(p.fac.replace(/\+/g, " · "))}<br>${esc(p.addr)}`); });
@@ -2049,42 +2194,6 @@ $("#playList").onclick = ev => {
   const b = ev.target.closest("button"), m = b && playMarkers[b.dataset.i]; if (!m) return;
   playMap.setView(m.getLatLng(), 17); m.openPopup();
 };
-
-/* ---------- 국회 추적기 ---------- */
-const NA_AGE = 22; // 제22대 국회 (2024~2028)
-const VOTE_COLOR = { "찬성": "#16a34a", "반대": "#dc2626", "기권": "#d97706", "불참": "#6b7080" };
-async function naGet(svc, params) {
-  const key = store.get("naKey", ""), p = { Type: "json", pIndex: 1, pSize: key ? 20 : 5, AGE: NA_AGE, ...params };
-  if (key) p.KEY = key;
-  const r = await fetch("https://open.assembly.go.kr/portal/openapi/" + svc + "?" + new URLSearchParams(p));
-  const j = await r.json();
-  if (!j[svc]) { if (j?.RESULT?.CODE === "INFO-200") return []; throw new Error(j?.RESULT?.MESSAGE || "열린국회정보 오류"); }
-  return j[svc][1]?.row || [];
-}
-async function naShow() {
-  const name = $("#naName").value.trim() || store.get("naName", "");
-  if (!name) { $("#naOut").innerHTML = '<div class="muted">의원 이름을 입력하면 최근 본회의 표결과 대표발의 법안을 보여 드립니다.</div>'; return; }
-  $("#naName").value = name; store.set("naName", name);
-  $("#naOut").innerHTML = '<div class="muted">불러오는 중…</div>';
-  try {
-    const n = store.get("naKey", "") ? 10 : 5;
-    const [bills, recent] = await Promise.all([naGet("nzmimeepazxkubdpn", { PROPOSER: name, pSize: n }), naGet("ncocpgfiaoituanbr", { pSize: n })]);
-    const votes = await Promise.all(recent.map(b => naGet("nojepdqqaweusdfbi", { BILL_ID: b.BILL_ID, HG_NM: name, pSize: 5 }).then(r => ({ b, v: r[0]?.RESULT_VOTE_MOD || "", party: r[0]?.POLY_NM }), () => ({ b, v: "" }))));
-    const party = votes.find(v => v.party)?.party, tally = {};
-    votes.forEach(v => { if (v.v) tally[v.v] = (tally[v.v] || 0) + 1; });
-    $("#naSub").textContent = `제${NA_AGE}대 국회 · ${name}${party ? " (" + party + ")" : ""}`;
-    $("#naOut").innerHTML = `<h3 class="mini">최근 본회의 표결 ${votes.length}건</h3>
-      <div class="tally">${Object.entries(tally).map(([k, c]) => `<span class="vote" style="background:${VOTE_COLOR[k] || "#475569"}">${esc(k)} ${c}</span>`).join("") || '<span class="muted" style="font-size:13px">표결 기록이 없습니다. 이름을 확인해 주세요.</span>'}</div>
-      ${votes.map(({ b, v }) => `<div class="na-row"><div><a href="${esc(b.LINK_URL || "#")}" target="_blank" rel="noopener">${esc(b.BILL_NAME)}</a><small>${esc(b.PROC_DT || "")} · ${esc(b.PROC_RESULT_CD || "")} · 찬성 ${b.YES_TCNT ?? "–"} 반대 ${b.NO_TCNT ?? "–"}</small></div>
-        <span class="vote" style="background:${VOTE_COLOR[v] || "#9aa1b0"}">${esc(v || "기록 없음")}</span></div>`).join("")}
-      <h3 class="mini">대표발의 법안 (최근 ${bills.length}건)</h3>
-      ${bills.map(b => `<div class="na-row"><div><a href="${esc(b.DETAIL_LINK || "#")}" target="_blank" rel="noopener">${esc(b.BILL_NAME)}</a><small>${esc(b.PROPOSE_DT || "")} · ${esc(b.PROPOSER || "")}</small></div>
-        <span class="tag">${esc(b.PROC_RESULT || "계류 중")}</span></div>`).join("") || '<div class="muted">대표발의 법안이 없습니다.</div>'}`;
-    $("#naFoot").innerHTML = store.get("naKey", "") ? hhmmss() : '<span class="demo-tag">키 없음 · 5건씩</span>';
-  } catch (e) { $("#naOut").innerHTML = `<div class="err">${esc(e.message)}</div>`; }
-}
-$("#naGo").onclick = () => { store.set("naName", ""); naShow(); };
-$("#naName").onkeydown = e => { if (e.key === "Enter") { store.set("naName", ""); naShow(); } };
 
 /* ---------- 레시피 ---------- */
 async function rcpShow() {
@@ -2125,11 +2234,11 @@ function start() {
   bmShow(); culShow(); archShow();
   document.querySelectorAll(".kid").forEach(e => e.textContent = KID);
   $("#bookAge").value = store.get("bookAge", "0");
-  goShow(); gpShow(); cctvShow(); bookShow(); playShow(); naShow(); rcpShow();
+  goShow(); gpShow(); cctvShow(); bookShow(); playShow(); rcpShow();
   tourRoll();
   const saved = store.get("apt", null);
   if (saved?.code) { $("#aptCode").value = saved.code; $("#aptGu").value = SEOUL.some(([c]) => c === saved.code) ? saved.code : ""; }
-  aptGo();
+  if (saved?.code) aptGo(); else { aptGo(); aptFollowLoc(); } // 고른 지역이 없으면 내 위치의 시군구로
 }
 loadServerKeys().then(start);
 </script>

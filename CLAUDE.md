@@ -1,6 +1,6 @@
 # 우리 동네 보드
 
-공공 API 카드 16개(출발 전 안내, 버스 도착, 주차장 빈자리, 최저가 주유소, 랜덤 여행지, 실거래가, 휴게소 맛집, 서울 버스 위치, 문화행사, 건축인허가, 착한가격업소 도장깨기, 교통 CCTV, 그림책, 놀이터, 국회 추적기, 레시피)을 카드로 보여주는 한 페이지짜리 웹페이지.
+공공 API 카드 15개(출발 전 안내, 버스 도착, 주차장 빈자리, 최저가 주유소, 랜덤 여행지, 실거래가, 휴게소 맛집, 서울 버스 위치, 문화행사, 건축인허가, 착한가격업소 도장깨기, 교통 CCTV, 그림책, 놀이터, 레시피)을 카드로 보여주는 한 페이지짜리 웹페이지.
 
 ## 구성
 
@@ -13,7 +13,7 @@
 ## 실행
 
 `mjkey run -- python server.py` 후 http://localhost:8765 로 연다(키 없이 예시만 볼 때는 `python server.py`). 주유소 카드만 `server.py` 가 꼭 필요하고(오피넷이 CORS 미허용), 나머지는 아무 정적 서버로도 된다.
-인증키가 없는 카드는 예시(샘플) 데이터로 동작한다. 키는 `KEY_FIELDS` 에 모여 있다: 공공데이터포털(`key`), 서울 열린데이터광장(`seoulKey`), 서울 실시간 지하철(`subwayKey`, 일반 키와 별개), 오피넷(`opinetKey`), 브이월드(`vworldKey`), ITS(`itsKey`), 정보나루(`libKey`), 열린국회정보(`naKey`, 선택), 식품안전나라(`foodKey`, 선택). 모두 localStorage 의 `board.` 접두어. 휴게소는 키 `test` 로 된다.
+인증키가 없는 카드는 예시(샘플) 데이터로 동작한다. 키는 `KEY_FIELDS` 에 모여 있다: 공공데이터포털(`key`), 서울 열린데이터광장(`seoulKey`), 서울 실시간 지하철(`subwayKey`, 일반 키와 별개), 오피넷(`opinetKey`), 브이월드(`vworldKey`), ITS(`itsKey`), 정보나루(`libKey`), 식품안전나라(`foodKey`, 선택). 모두 localStorage 의 `board.` 접두어. 휴게소는 키 `test` 로 된다.
 
 ## 인증키 (mjkey)
 
@@ -21,11 +21,11 @@
 
 - 흐름: 화면이 시작할 때 `/keys.json` 으로 어떤 키가 있는지만 받아 `SRV` 에 둔다 → `store.get(키이름)` 이 로컬 값이 없고 서버에 있으면 표식 `@mjkey@` 를 돌려준다 → `window.fetch` 래퍼가 표식이 든 주소를 `/proxy/<이름>/…` 으로 돌린다 → `server.py` 가 표식을 실제 값으로 바꿔 부른다.
 - 화면의 "인증키 설정"에 직접 넣은 값(localStorage)이 있으면 그쪽이 우선이고, 전처럼 브라우저가 직접 부른다. 대화상자는 `store.raw()` 로 읽어 표식이 저장되지 않게 한다.
-- 화면 키 이름 → 환경 변수(= keys 저장소의 이름): `key` → `DATA_GO_KR_API_KEY`, `seoulKey` → `SEOUL_OPENAPI_KEY`, `subwayKey` → `SEOUL_SUBWAY_API_KEY`, `opinetKey` → `OPINET_API_KEY`, `vworldKey` → `VWORLD_API_KEY`, `itsKey` → `ITS_API_KEY`, `libKey` → `DATA4LIBRARY_API_KEY`, `naKey` → `ASSEMBLY_API_KEY`, `foodKey` → `FOODSAFETY_API_KEY`.
+- 화면 키 이름 → 환경 변수(= keys 저장소의 이름): `key` → `DATA_GO_KR_API_KEY`, `seoulKey` → `SEOUL_OPENAPI_KEY`, `subwayKey` → `SEOUL_SUBWAY_API_KEY`, `opinetKey` → `OPINET_API_KEY`, `vworldKey` → `VWORLD_API_KEY`, `itsKey` → `ITS_API_KEY`, `libKey` → `DATA4LIBRARY_API_KEY`, `foodKey` → `FOODSAFETY_API_KEY`.
 - 새 키를 붙일 때: 사용자가 터미널에서 `mjkey set <이름>` → `.mjkey` 에서 그 줄의 `#` 을 지운다. `.mjkey` 에는 저장소에 있는 이름만 켜 둔다.
 - 새 API 호스트를 쓰면 `server.py` 의 `UPSTREAM` 과 `index.html` 의 `UPSTREAM` 양쪽에 같은 이름으로 추가한다.
 - GitHub Pages 에는 서버가 없어 이 방식이 동작하지 않는다(전처럼 화면에 직접 넣은 키만).
-- 2026-12-24 기준 `ASSEMBLY_API_KEY` 만 빼고 모두 저장소에 있고 `.mjkey` 에 켜져 있다.
+- `.mjkey` 의 키 8개는 모두 저장소에 있다. 국회 추적기 카드는 2026-12-25 에 뺐다(`ASSEMBLY_API_KEY`·`naKey`·중계 `na` 도 함께 제거).
 - 실제 키로 확인한 카드(2026-12-24): 버스(TAGO·서울), 지하철, 주차, 주유소, 여행지, 실거래가, 서울 버스 위치, 건축인허가(브이월드 좌표 포함), 착한가격업소, CCTV(영상 재생), 놀이터, 레시피.
 - 아직 안 되는 것: 문화행사(포털에서 상세·신청 화면이 404 라 활용신청을 못 함 → 403), 그림책(정보나루 키 승인 대기 — "API 활성화 상태가아닙니다").
 
@@ -60,7 +60,6 @@
 | 교통 CCTV | `https://openapi.its.go.kr:9443/cctvInfo` | `apiKey`·`type=ex|its`·`cctvType=1`(HLS)·bbox. `getType=json` 이어도 XML 로 옴. 키 `test` 는 고정 샘플 20건(영상 401) |
 | 인기 도서 | `https://data4library.kr/api/loanItemSrch` | `authKey`·`age`(0·6·8)·`addCode=7`·`format=json` |
 | 어린이공원 | `https://api.data.go.kr/openapi/tn_pubr_public_cty_park_info_api` | 호스트가 `api.`(s 없음). `parkSe=어린이공원`, `items` 가 바로 배열. 전국분을 받아 30일 캐시(`board.kidParks`) |
-| 국회 | `https://open.assembly.go.kr/portal/openapi/{코드}` | 발의 `nzmimeepazxkubdpn`(`PROPOSER`), 표결 안건 `ncocpgfiaoituanbr`, 의원별 표결 `nojepdqqaweusdfbi`(`BILL_ID`+`HG_NM`). 키 없으면 5건까지. `AGE` 는 `NA_AGE=22` |
 | 레시피 | `https://openapi.foodsafetykorea.go.kr/api/{키}/COOKRCP01/json/1/100/RCP_PARTS_DTLS=재료` | 키 `sample` 은 5건. 사진은 장당 100KB 이상이라 늦게 뜬다 |
 | 역지오코딩 | `https://nominatim.openstreetmap.org/reverse` | `myRegion()` — 내 위치의 시도·시군구 이름 |
 | 실거래가 | `1613000/RTMSDataSvcAptTrade/getRTMSDataSvcAptTrade` | XML 전용, `LAWD_CD`(5자리)·`DEAL_YMD` |
@@ -84,8 +83,20 @@
 - Nominatim 은 도로명 주소는 건물 단위로 찾지만 지번 주소는 동 단위로만 찾는다(`place_rank < 26` 은 버림). 그래서 착한가격업소(도로명)는 키 없이 되고, 건축인허가(지번)는 브이월드 키가 필요하다. 1초에 1건으로 늦춰 부른다.
 - 지하철 「지연」 여부는 이 API 에 없다. 막차(`lstcarAt`)와 다음 열차 안내만 한다.
 - 음성 안내(SpeechSynthesis)는 탭을 한 번이라도 클릭한 뒤에만 소리가 난다. 자동 안내는 페이지가 열려 있을 때만 동작.
+- 카드 안 작은 지도(`miniMap(id, pins, me)`, 2026-12-25): 버스 전광판(`#busStopMap` — 검색 결과 정류장을 찍고 점을 눌러 선택, 선택 뒤에는 그 정류장), 주유소(`#gasMap` — 순위·가격 표, 오피넷 `GIS_X_COOR`·`GIS_Y_COOR` 는 KATEC 이라 `proj4(KATEC).inverse`), 주차장(`#parkMap` — 빈자리 수 표). 카드 본문(`#busBody`·`#parkBody`)은 통째로 다시 그리므로 지도 div 는 그 밖에 둔다. 핀 좌표가 그대로면 화면을 다시 맞추지 않는다.
+- 지도에서 바로 위치 설정(`locClick(map)`·`setLocAt()`, 2026-12-25): 카드 지도(`miniMap` 전부와 휴게소·버스 위치·새 건물·착한가격·놀이터)의 빈 곳을 누르면 「여기를 내 위치로」 말풍선이 뜨고, 누르면 `board.loc` 을 바꾼 뒤 `locChanged()`. 점(`circleMarker`)의 클릭은 지도까지 올라오므로 `originalEvent.target` 이 `.leaflet-interactive` 등이면 무시한다. 이름은 Nominatim 역지오코딩으로 "○○구 ○○동 ○○길 부근"(실패하면 좌표). 새 지도를 만들 때는 `locClick(L.map(…))` 으로 감싼다.
+- 버스 전광판 지도의 주변 정류장(2026-12-25): `busStopPin()` 이 고른 정류장(파랑) 둘레의 정류장(회색, 최대 30곳)을 함께 찍고, 누르면 `board.stop` 을 바꿔 `busShow()`. 서울은 `stationinfo/getStationByPos`(`tmX`=경도·`tmY`=위도·`radius` 400, 응답 `arsId`·`stationNm`·`gpsX`·`gpsY`, `arsId` 0 은 버림), 그 밖은 TAGO `BusSttnInfoInqireService/getCrdntPrxmtSttnList`(`gpsLati`·`gpsLong`, 같은 `citycode` 만). 결과는 정류장별로 메모리(`busNear`)에만 둔다.
+- 실거래가는 내 위치를 따라간다(`aptFollowLoc()`, 2026-12-25): `locChanged()` 때와, 저장된 지역(`board.apt`)이 없는 첫 실행 때 내 위치의 시군구 코드로 조회한다. 코드는 브이월드 데이터 API(`LT_C_ADSIGG_INFO`, `geomFilter=POINT(경도 위도)` → `sig_cd`·`full_nm`)로 찾고, 브이월드 키가 없으면 `myRegion()`+`sggCodes()` 결과가 하나일 때만 쓴다. 카드에서 직접 고른 지역은 위치를 다시 바꾸기 전까지 유지된다.
+- 실거래가 단지 지도(`aptMap()`, `#aptMap`, 2026-12-25): 고른 면적대에서 12개월 거래가 많은 단지 15곳을 중위 매매가 표로 찍는다. 응답에 좌표가 없어 「시군구 이름 + `umdNm` + `jibun`」을 브이월드 지오코더(PARCEL)로 바꾼다 → 브이월드 키와 `server.py` 가 있어야 나온다. 월별 저장 키는 지번을 넣으면서 `apt2.` 로 바꿨다.
+- 시군구 코드 → 이름: 법정동코드 API 는 `region_cd` 로 거르지 못한다(무시하고 첫 행을 준다 — 대구 주소가 나와 단지가 대구에 찍혔다). 서울은 `SEOUL` 목록, 그 밖은 브이월드 데이터 API(`/req/data`, `LT_C_ADSIGG_INFO`, `attrFilter=sig_cd:=:코드` → `full_nm`)로 찾아 `board.sggName` 에 저장한다.
+- 브이월드는 같은 키로 연달아 부르면 가끔 `INCORRECT_KEY` 오류를 섞어 준다. 시군구 이름은 3번, 단지 좌표는 2번까지 다시 부른다.
+- 서울 버스 API 의 `tmX`·`tmY` 는 이름과 달리 경도·위도(WGS84)다. 정류장 좌표는 `board.stop` 에 `lat`·`lng` 로 저장하고, 좌표 없이 저장된 예전 정류장은 `busStopPin()` 이 이름으로 한 번 다시 찾아 채운다.
 - 아이 이름은 `KID` 상수(그림책·놀이터 카드 제목).
 - 서울 밖 확대(2026-12-25): 버스 위치는 도시 선택으로 TAGO 분기, 주차는 내 위치(`myRegion()`)가 서울이 아니면 한국교통안전공단 API, 지하철은 실시간 결과가 없으면 TAGO 시간표. 4개 API(TAGO 버스위치·버스노선·지하철정보, 교통안전공단 주차정보)를 활용신청했고(즉시 승인) 실제 응답으로 확인했다: 수원 13-4번 버스 위치, 수원 주차 실시간 60곳, 부산 서면역 시간표.
+- 주차장 카드의 지역 선택(`#parkRegion`, 2026-12-25): 「내 위치 기준」 또는 경기도 31개 시군(`GG`). 고른 값은 `board.parkRegion`. 고르면 내 위치와 상관없이 그 시군의 주차장을 8곳까지 보여 주고 지도에는 내 위치를 넣지 않는다. 시군구 코드는 `board.sggCodes`(지역별), 공영 시설·요금은 `board.prkLots`(최근 8개 지역, 7일).
+- 실시간 응답에는 이름·좌표가 같이 온다. 시설 목록(공영만 저장)에 없는 곳도 실시간이 오면 그 값으로 목록에 넣는다(성남은 시설 목록과 관리번호가 안 맞아 이렇게 해야 실시간 101곳이 나온다). 전체 0면·빈자리 0대는 미입력이라 버린다.
+- 경기 실시간 제공 현황(2026-12-25 오전): 화성 134·남양주 127·부천 123·성남 104·과천 104·안양 98·수원 95·의정부 73·평택 71·고양 67곳 등. 구리·하남·김포·포천·연천·가평은 0곳, 용인은 1곳.
+- 알림(🔔)은 지금 보고 있는 지역의 주차장만 확인한다. 다른 지역으로 바꾸면 앞 지역의 알림은 울리지 않는다.
 - 교통안전공단 주차: 시설정보에는 민영·부설까지 다 들어 있다(수원 약 5,600곳). 공영(`prk_manage_agent_nm`)이거나 실시간이 있는 곳만 보여 준다. 실시간 제공은 지역 차이가 크다(수원 60곳, 부산진구 0곳). 운영정보의 기본요금 0원은 미입력인 곳이 많아 "무료"로 쓰지 않는다. 숫자도 문자열로 온다.
 - TAGO 지하철: 노선 이름(`subwayRouteName`)에 도시가 없다("1호선"). 같은 이름의 역은 역 ID 머리글자(부산 `MTRBS`, 대전 `MTRDJ`, 서울 `MTRS1` 확인 / 대구 `MTRDG`·광주 `MTRGJ` 는 추정)로 내 지역 것만 고른다. 자정 넘긴 열차는 `00xx` 로 와서 24시대로 바꿔 정렬한다.
 - 교통안전공단 주차 API 주소는 오퍼레이션 뒤에도 `_v1` 이 붙는다(`Parking_v1/PrkSttusInfo_v1`). `_v1` 이 없으면 "서비스 없음".
