@@ -7,8 +7,9 @@
 - `index.html` — 화면 전부(HTML·CSS·JS). 차트는 직접 그린 SVG, 지도는 Leaflet 1.9.4 + OSM 타일, 좌표 변환은 proj4 (둘 다 unpkg CDN).
 - `server.py` — 표준 라이브러리만 쓰는 로컬 서버. 정적 파일 서빙 + API 중계(`/proxy/<이름>/…`, 허용 목록 `UPSTREAM` 밖은 404) + `/keys.json`(키 있음/없음만). 포트는 `PORT` 환경 변수로 바꿀 수 있다.
 - `보드 실행.bat` — Windows 바로실행(더블클릭 → `mjkey run -- python server.py` + 브라우저 열기). 8765 에 이미 새 서버가 있으면 브라우저만 열고, `/keys.json` 이 없는 예전 서버면 안내만 한다. UTF-8·CRLF, `chcp 65001`.
+- `보드 실행.command` — macOS 바로실행(Finder 더블클릭, 실행 권한 100755 로 커밋). bat 과 같은 흐름이고 `python3` 을 쓴다(macOS 에는 `python` 이 없다). 서버가 뜬 걸 확인한 뒤 브라우저를 열고, `mjkey run` 이 5초 안에 실패하면(이 Mac 의 keys 저장소에 키가 없을 때) 키 없이 다시 띄운다.
 - `.mjkey` — `mjkey run` 이 넣어 줄 키 이름 목록(값 없음, 커밋함).
-- `.claude/launch.json` — 미리보기 서버(`mjkey run -- python server.py`, 이름 `board`, 포트 8765).
+- `.claude/launch.json` — 미리보기 서버(`mjkey run -- python server.py`, 이름 `board`, 포트 8765). macOS 용은 `board-mac`(`python3 server.py`, 키 없음).
 
 ## 실행
 
@@ -86,6 +87,7 @@
 - 카드 안 작은 지도(`miniMap(id, pins, me)`, 2026-12-25): 버스 전광판(`#busStopMap` — 검색 결과 정류장을 찍고 점을 눌러 선택, 선택 뒤에는 그 정류장), 주유소(`#gasMap` — 순위·가격 표, 오피넷 `GIS_X_COOR`·`GIS_Y_COOR` 는 KATEC 이라 `proj4(KATEC).inverse`), 주차장(`#parkMap` — 빈자리 수 표). 카드 본문(`#busBody`·`#parkBody`)은 통째로 다시 그리므로 지도 div 는 그 밖에 둔다. 핀 좌표가 그대로면 화면을 다시 맞추지 않는다.
 - 지도에서 바로 위치 설정(`locClick(map)`·`setLocAt()`, 2026-12-25): 카드 지도(`miniMap` 전부와 휴게소·버스 위치·새 건물·착한가격·놀이터)의 빈 곳을 누르면 「여기를 내 위치로」 말풍선이 뜨고, 누르면 `board.loc` 을 바꾼 뒤 `locChanged()`. 점(`circleMarker`)의 클릭은 지도까지 올라오므로 `originalEvent.target` 이 `.leaflet-interactive` 등이면 무시한다. 이름은 Nominatim 역지오코딩으로 "○○구 ○○동 ○○길 부근"(실패하면 좌표). 새 지도를 만들 때는 `locClick(L.map(…))` 으로 감싼다.
 - 버스 전광판 지도의 주변 정류장(2026-12-25): `busStopPin()` 이 고른 정류장(파랑) 둘레의 정류장(회색, 최대 30곳)을 함께 찍고, 누르면 `board.stop` 을 바꿔 `busShow()`. 서울은 `stationinfo/getStationByPos`(`tmX`=경도·`tmY`=위도·`radius` 400, 응답 `arsId`·`stationNm`·`gpsX`·`gpsY`, `arsId` 0 은 버림), 그 밖은 TAGO `BusSttnInfoInqireService/getCrdntPrxmtSttnList`(`gpsLati`·`gpsLong`, 같은 `citycode` 만). 결과는 정류장별로 메모리(`busNear`)에만 둔다.
+- 버스 전광판 지도는 늘 보인다(2026-12-26, `busMap()`): 찍을 정류장이 없으면(키 없는 예시, 정류장 고르기 전, 좌표 없는 정류장) 내 위치를 가운데에 보여 줘서 빈 곳을 눌러 위치를 정할 수 있다. `miniMap()` 은 핀이 없어도 `me` 가 있으면 숨기지 않는다. 정류장 고르는 화면에서는 `busLocMap()` 이 내 위치 500m 안 정류장(`stopsAround()` — 서울시 `getStationByPos` + TAGO `getCrdntPrxmtSttnList` 를 함께 불러 되는 쪽)을 찍어 눌러서 고르게 하고, `locChanged()` 때 다시 찍는다. 주변 정류장 표시는 이 Mac 에 키가 없어 실제 응답으로는 아직 확인하지 못했다.
 - 실거래가는 내 위치를 따라간다(`aptFollowLoc()`, 2026-12-25): `locChanged()` 때와, 저장된 지역(`board.apt`)이 없는 첫 실행 때 내 위치의 시군구 코드로 조회한다. 코드는 브이월드 데이터 API(`LT_C_ADSIGG_INFO`, `geomFilter=POINT(경도 위도)` → `sig_cd`·`full_nm`)로 찾고, 브이월드 키가 없으면 `myRegion()`+`sggCodes()` 결과가 하나일 때만 쓴다. 카드에서 직접 고른 지역은 위치를 다시 바꾸기 전까지 유지된다.
 - 실거래가 단지 지도(`aptMap()`, `#aptMap`, 2026-12-25): 고른 면적대에서 12개월 거래가 많은 단지 15곳을 중위 매매가 표로 찍는다. 응답에 좌표가 없어 「시군구 이름 + `umdNm` + `jibun`」을 브이월드 지오코더(PARCEL)로 바꾼다 → 브이월드 키와 `server.py` 가 있어야 나온다. 월별 저장 키는 지번을 넣으면서 `apt2.` 로 바꿨다.
 - 시군구 코드 → 이름: 법정동코드 API 는 `region_cd` 로 거르지 못한다(무시하고 첫 행을 준다 — 대구 주소가 나와 단지가 대구에 찍혔다). 서울은 `SEOUL` 목록, 그 밖은 브이월드 데이터 API(`/req/data`, `LT_C_ADSIGG_INFO`, `attrFilter=sig_cd:=:코드` → `full_nm`)로 찾아 `board.sggName` 에 저장한다.

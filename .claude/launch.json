@@ -1,6 +1,7 @@
 {
   "version": "0.0.1",
   "configurations": [
-    { "name": "board", "runtimeExecutable": "mjkey", "runtimeArgs": ["run", "--", "python", "server.py"], "port": 8765 }
+    { "name": "board", "runtimeExecutable": "mjkey", "runtimeArgs": ["run", "--", "python", "server.py"], "port": 8765 },
+    { "name": "board-mac", "runtimeExecutable": "python3", "runtimeArgs": ["server.py"], "port": 8765 }
   ]
 }

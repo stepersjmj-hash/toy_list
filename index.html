@@ -807,7 +807,7 @@ function busShow() {
 // 선택한 정류장을 지도에 찍는다. 좌표 없이 저장된 예전 정류장은 이름으로 한 번 다시 찾아 채운다
 async function busStopPin() {
   let stop = store.get("stop", null);
-  if (!hasKey() || !stop) return miniMap("busStopMap", []);
+  if (!hasKey() || !stop) return busMap([]);
   if (!stop.lat && !stop.noGeo) {
     try {
       const list = stop.city === "seoul"
@@ -815,10 +815,10 @@ async function busStopPin() {
         : items(await api("1613000/BusSttnInfoInqireService/getSttnNoList", { cityCode: stop.city, nodeNm: stop.name, numOfRows: 40, pageNo: 1, _type: "json" }));
       const s = list.find(x => String(x.nodeid) === String(stop.id)), cur = store.get("stop", null);
       if (cur && cur.id === stop.id) { stop = { ...cur, ...(s && +s.gpslati ? { lat: +s.gpslati, lng: +s.gpslong } : { noGeo: 1 }) }; store.set("stop", stop); }
-    } catch { return miniMap("busStopMap", []); }
+    } catch { return busMap([]); }
   }
   const mine = { lat: stop.lat, lng: stop.lng, label: stop.name + (stop.no ? " · " + stop.no : ""), tag: stop.name, color: "#2563eb" };
-  miniMap("busStopMap", stop.lat ? [mine] : []); // 내 위치는 넣지 않는다(멀면 지도가 너무 넓어진다)
+  busMap(stop.lat ? [mine] : []); // 정류장이 있으면 내 위치는 넣지 않는다(멀면 지도가 너무 넓어진다)
   if (!stop.lat) return;
   // 주변 정류장도 함께 찍어, 눌러서 바로 바꿀 수 있게 한다
   try {
@@ -833,9 +833,32 @@ async function busStopPin() {
   } catch {}
 }
 const busNear = {};
+// 버스 카드 지도는 늘 보인다. 찍을 정류장이 없으면 내 위치를 보여 줘서, 빈 곳을 눌러 위치를 정할 수 있게 한다
+const busMap = pins => miniMap("busStopMap", pins, pins.some(p => p.lat > 30 && p.lng > 120) ? null : getLoc());
+// 내 위치 둘레의 정류장(서울시 API + TAGO 를 함께 불러 되는 쪽을 쓴다)
+async function stopsAround(lat, lng) {
+  const [a, b] = await Promise.allSettled([
+    seoulApi("stationinfo/getStationByPos", { tmX: lng, tmY: lat, radius: 500 }),
+    api("1613000/BusSttnInfoInqireService/getCrdntPrxmtSttnList", { gpsLati: lat, gpsLong: lng, numOfRows: 50, pageNo: 1, _type: "json" })]);
+  return [
+    ...(a.status === "fulfilled" ? a.value.filter(s => +s.arsId > 0).map(s => ({ city: "seoul", id: s.arsId, name: s.stationNm, no: s.arsId, lat: +s.gpsY, lng: +s.gpsX })) : []),
+    ...(b.status === "fulfilled" ? items(b.value).map(s => ({ city: String(s.citycode), id: s.nodeid, name: s.nodenm, no: s.nodeno ?? "", lat: +s.gpslati, lng: +s.gpslong })) : [])];
+}
+// 정류장을 고르는 화면: 내 위치 지도를 먼저 띄우고, 주변 정류장을 찍어 눌러서 고르게 한다
+async function busLocMap() {
+  const me = getLoc();
+  busMap([]);
+  if (!hasKey()) return;
+  let list = [];
+  try { list = (await stopsAround(me.lat, me.lng)).slice(0, 40); } catch {}
+  const cur = getLoc();
+  if (!list.length || !$("#busName") || $("#busRes").children.length || cur.lat !== me.lat || cur.lng !== me.lng) return; // 그사이 검색했거나 화면·위치가 바뀌었으면 버린다
+  miniMap("busStopMap", list.map(s => ({ lat: s.lat, lng: s.lng, label: `${s.name} ${s.no} — 눌러서 선택`, color: "#2563eb", click: () => { store.set("stop", s); busShow(); } })), me);
+  $("#busMsg").textContent = "지도에 내 위치 주변 정류장을 찍었습니다. 점을 눌러 고르거나 이름으로 검색하세요. 지도의 빈 곳을 누르면 내 위치를 바꿉니다.";
+}
 async function busSetup() {
   clearInterval(busTimer);
-  miniMap("busStopMap", []);
+  busLocMap();
   $("#busSub").textContent = "정류장을 골라 주세요";
   $("#busFoot").textContent = "";
   $("#busBody").innerHTML = `
@@ -860,7 +883,7 @@ async function busSetup() {
       const pick = s => { store.set("stop", { city, id: s.nodeid, name: s.nodenm, no: s.nodeno ?? "", lat: +s.gpslati || 0, lng: +s.gpslong || 0 }); busShow(); };
       $("#busRes").onclick = ev => { const b = ev.target.closest("button"); if (b) pick(list[+b.dataset.i]); };
       // 검색된 정류장을 지도에도 찍는다. 점을 눌러도 선택된다
-      miniMap("busStopMap", list.map(s => ({ lat: +s.gpslati, lng: +s.gpslong, label: `${s.nodenm} ${s.nodeno ?? ""} — 눌러서 선택`, color: "#2563eb", click: () => pick(s) })));
+      busMap(list.map(s => ({ lat: +s.gpslati, lng: +s.gpslong, label: `${s.nodenm} ${s.nodeno ?? ""} — 눌러서 선택`, color: "#2563eb", click: () => pick(s) })));
     } catch (e) { $("#busMsg").innerHTML = `<span class="err">${esc(e.message)}</span>`; }
   };
   $("#busFind").onclick = find;
@@ -1149,7 +1172,7 @@ const miniMaps = {};
 function miniMap(id, pins, me) {
   const el = document.getElementById(id); if (!el) return;
   pins = (pins || []).filter(p => p.lat > 30 && p.lng > 120);
-  if (!hasMap() || !pins.length) { el.hidden = true; return; }
+  if (!hasMap() || (!pins.length && !me)) { el.hidden = true; return; } // 핀이 없어도 내 위치가 있으면 그 자리를 보여 준다
   el.hidden = false;
   let m = miniMaps[id];
   if (!m) { const map = locClick(L.map(id, { scrollWheelZoom: false })); tiles().addTo(map); m = miniMaps[id] = { map, layer: L.layerGroup().addTo(map), key: "" }; }
@@ -1247,6 +1270,8 @@ function locChanged() {
   $("#locLabel").textContent = getLoc().label;
   parkPrev = {};
   parkShow(); gasShow(); restNear(true);
+  if ($("#busName")) { if (!$("#busRes").children.length) busLocMap(); } // 정류장 고르는 중이면 주변 정류장을 다시 찍는다
+  else if (!hasKey() || !store.get("stop", null)?.lat) busStopPin();
   if (culItems) culRender();
   if (!hasKey()) archShow();
   gpShow(); cctvShow(); playShow();
