@@ -380,17 +380,15 @@
       </div>
       <div class="body">
         <div class="form-row">
-          <select id="aptGu" class="grow" aria-label="시군구"></select>
-          <input type="text" id="aptCode" inputmode="numeric" maxlength="5" placeholder="법정동코드 앞 5자리" style="width:170px" aria-label="법정동코드 앞 5자리">
+          <span class="muted grow" style="font-size:13px">지도의 빈 곳을 눌러 「여기를 내 위치로」를 고르면 그 자리의 시군구로 바뀝니다.</span>
           <select id="aptSize" aria-label="전용면적">
             <option value="all">전체 면적</option><option value="s">60㎡ 이하</option>
             <option value="m" selected>60~85㎡</option><option value="l">85㎡ 초과</option>
           </select>
-          <button class="btn primary" id="aptGo">조회</button>
         </div>
+        <div id="aptMap" class="minimap" style="height:420px;margin-bottom:8px" hidden></div>
+        <div id="aptMapMsg" class="muted" style="margin-bottom:12px;font-size:13px" hidden></div>
         <div id="aptOut"></div>
-        <div id="aptMapMsg" class="muted" style="margin-top:12px;font-size:13px" hidden></div>
-        <div id="aptMap" class="minimap" style="height:420px;margin-top:8px" hidden></div>
       </div>
       <div class="foot"><span>국토교통부 아파트 매매 실거래가 자료</span><span id="aptFoot"></span></div>
     </section>
@@ -961,9 +959,6 @@ $("#tourRoll").onclick = tourRoll;
 
 /* ---------- 3. 실거래가 ---------- */
 const SEOUL = [["11680", "강남구"], ["11740", "강동구"], ["11305", "강북구"], ["11500", "강서구"], ["11620", "관악구"], ["11215", "광진구"], ["11530", "구로구"], ["11545", "금천구"], ["11350", "노원구"], ["11320", "도봉구"], ["11230", "동대문구"], ["11590", "동작구"], ["11440", "마포구"], ["11410", "서대문구"], ["11650", "서초구"], ["11200", "성동구"], ["11290", "성북구"], ["11710", "송파구"], ["11470", "양천구"], ["11560", "영등포구"], ["11170", "용산구"], ["11380", "은평구"], ["11110", "종로구"], ["11140", "중구"], ["11260", "중랑구"]];
-$("#aptGu").innerHTML = '<option value="">서울 구 선택 (그 외 지역은 코드 입력)</option>' + SEOUL.map(([c, n]) => `<option value="${c}">서울 ${n}</option>`).join("");
-$("#aptGu").onchange = e => { if (e.target.value) $("#aptCode").value = e.target.value; };
-$("#aptCode").oninput = e => { $("#aptGu").value = SEOUL.some(([c]) => c === e.target.value) ? e.target.value : ""; };
 
 const eok = v => v == null ? "–" : (v / 10000).toFixed(v >= 100000 ? 1 : 2) + "억";
 const ymLabel = ym => ym.slice(0, 4) + "." + ym.slice(4);
@@ -1072,11 +1067,12 @@ function renderApt(months, perMonth, size) {
   pick(rows.indexOf(last));
 }
 
-let aptData = null, aptMapRun = 0;
+let aptData = null, aptMapRun = 0, aptRun = 0;
+let aptCode = ""; // 보고 있는 시군구 코드(5자리). 지역은 따로 고르지 않고 내 위치(지도에서 누른 자리)를 따라간다
 // 거래가 많은 단지를 지도에. 실거래가 응답에는 좌표가 없어 「시군구 + 동 + 지번」을 브이월드로 좌표로 바꾼다(결과는 저장)
 async function aptMap(perMonth, size, code) {
   const run = ++aptMapRun, msg = t => { $("#aptMapMsg").hidden = !t; $("#aptMapMsg").textContent = t || ""; };
-  miniMap("aptMap", []); msg("");
+  miniMap("aptMap", [], getLoc()); msg(""); // 단지를 찾기 전에도 내 위치는 보여 줘서 지도를 눌러 지역을 바꿀 수 있다
   if (!hasKey() || !code) return;
   if (!store.get("vworldKey", "")) return msg("브이월드 인증키를 넣으면 거래가 많은 단지를 지도에 보여 드립니다.");
   const by = new Map();
@@ -1106,23 +1102,24 @@ async function aptMap(perMonth, size, code) {
       if (run !== aptMapRun) return;
       if (ll) pins.push({ lat: ll[0], lng: ll[1], tag: eok(median(c.a)), label: `${c.name} · 중위 ${eok(median(c.a))} · 12개월 ${c.a.length}건`, color: "#7c3aed" });
     }
-    miniMap("aptMap", pins);
+    miniMap("aptMap", pins, getLoc(), pins);
     msg(pins.length ? `거래가 많은 단지 ${pins.length}곳 · 표시는 12개월 중위 매매가 · 점을 누르면 단지 이름과 거래 건수` : "단지 위치를 찾지 못했습니다.");
   } catch (e) { if (run === aptMapRun) msg("지도: " + e.message); }
 }
 async function aptGo() {
-  const code = $("#aptCode").value.trim(), size = $("#aptSize").value, months = lastMonths(12);
+  const run = ++aptRun, code = aptCode, size = $("#aptSize").value, months = lastMonths(12);
   if (!hasKey()) {
+    aptMap([], size, "");
     aptData = { months, perMonth: demoApt(months) };
     $("#aptSub").textContent = "예시 동네 · 최근 12개월 아파트 매매";
     $("#aptFoot").innerHTML = DEMO;
     return renderApt(months, aptData.perMonth, size);
   }
-  if (!/^\d{5}$/.test(code)) { $("#aptOut").innerHTML = '<div class="muted">서울은 구를 고르고, 그 외 지역은 시군구 법정동코드 앞 5자리를 입력한 뒤 조회를 눌러 주세요. (예: 성남 분당구 41135)</div>'; return; }
+  if (!/^\d{5}$/.test(code)) { aptMap([], size, ""); $("#aptOut").innerHTML = '<div class="muted">내 위치의 시군구를 찾는 중…</div>'; return; }
   $("#aptOut").innerHTML = '<div class="muted">12개월치 거래를 불러오는 중…</div>';
-  $("#aptGo").disabled = true;
   try {
     const perMonth = await Promise.all(months.map((ym, i) => aptMonth(code, ym, i === months.length - 1)));
+    if (run !== aptRun) return;
     aptData = { months, perMonth, code };
     store.set("apt", { code });
     const gu = SEOUL.find(([c]) => c === code);
@@ -1131,13 +1128,13 @@ async function aptGo() {
     renderApt(months, perMonth, size);
     aptMap(perMonth, size, code);
   } catch (e) {
-    $("#aptOut").innerHTML = `<div class="err">${esc(e.message)}</div>`;
-  } finally { $("#aptGo").disabled = false; }
+    if (run === aptRun) $("#aptOut").innerHTML = `<div class="err">${esc(e.message)}</div>`;
+  }
 }
 // 내 위치가 속한 시군구로 실거래가를 맞춘다. 브이월드 키가 있으면 좌표로 바로 찾고(구까지 정확), 없으면 주소 이름으로 찾는다
 let aptLocRun = 0;
 async function aptFollowLoc() {
-  if (!hasKey()) return;
+  if (!hasKey()) return aptMap([], $("#aptSize").value, "");
   const run = ++aptLocRun, loc = getLoc();
   let code = "";
   try {
@@ -1152,12 +1149,15 @@ async function aptFollowLoc() {
     }
     if (!code) { const cds = await sggCodes(await myRegion()); if (cds.length === 1) code = cds[0]; }
   } catch {}
-  if (run !== aptLocRun || !code || code === $("#aptCode").value.trim()) return;
-  $("#aptCode").value = code; $("#aptGu").value = SEOUL.some(([c]) => c === code) ? code : "";
+  if (run !== aptLocRun) return;
+  if (!code || code === aptCode) { // 같은 시군구 안에서 옮겼거나 시군구를 못 찾았으면 지도의 내 위치만 다시 찍는다
+    if (aptData?.code) aptMap(aptData.perMonth, $("#aptSize").value, aptData.code);
+    if (!aptCode) $("#aptOut").innerHTML = '<div class="muted">이 위치의 시군구를 찾지 못했습니다. 지도에서 다른 자리를 눌러 보세요. (브이월드 인증키가 있으면 구 단위까지 정확히 찾습니다)</div>';
+    return;
+  }
+  aptCode = code;
   aptGo();
 }
-$("#aptGo").onclick = aptGo;
-$("#aptCode").onkeydown = e => { if (e.key === "Enter") aptGo(); };
 $("#aptSize").onchange = () => { if (aptData) { renderApt(aptData.months, aptData.perMonth, $("#aptSize").value); aptMap(aptData.perMonth, $("#aptSize").value, aptData.code); } else aptGo(); };
 
 /* ---------- 내 위치 ---------- */
@@ -2299,9 +2299,8 @@ function start() {
   $("#bookAge").value = store.get("bookAge", "0");
   goShow(); gpShow(); cctvShow(); bookShow(); playShow(); rcpShow();
   tourRoll();
-  const saved = store.get("apt", null);
-  if (saved?.code) { $("#aptCode").value = saved.code; $("#aptGu").value = SEOUL.some(([c]) => c === saved.code) ? saved.code : ""; }
-  if (saved?.code) aptGo(); else { aptGo(); aptFollowLoc(); } // 고른 지역이 없으면 내 위치의 시군구로
+  aptCode = store.get("apt", null)?.code || ""; // 지난번 시군구를 먼저 보여 주고, 내 위치의 시군구가 다르면 바꾼다
+  aptGo(); aptFollowLoc();
 }
 loadServerKeys().then(start);
 </script>
