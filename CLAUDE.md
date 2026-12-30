@@ -29,7 +29,7 @@
 - `.mjkey` 의 키 8개는 모두 저장소에 있다. 국회 추적기 카드는 2026-12-25 에 뺐다(`ASSEMBLY_API_KEY`·`naKey`·중계 `na` 도 함께 제거).
 - 실제 키로 확인한 카드(2026-12-24): 버스(TAGO·서울), 지하철, 주차, 주유소, 여행지, 실거래가, 서울 버스 위치, 건축인허가(브이월드 좌표 포함), 착한가격업소, CCTV(영상 재생), 놀이터, 레시피.
 - 그림책(정보나루)은 2026-12-30 에 키가 승인돼 실제 응답으로 확인했다(영유아 30권, 표지 사진 포함). 승인 전에는 "API 활성화 상태가아닙니다" 가 온다.
-- 아직 안 되는 것: 문화행사(포털에서 상세·신청 화면이 404 라 활용신청을 못 함 → 403).
+- 문화행사는 2026-12-30 에 자료를 바꿨다: 한국문화정보원 「한눈에보는문화정보」(`B553457/cultureinfo/period2`)는 포털 목록에서 빠져 활용신청을 할 수 없어(호출하면 403 「등록되지 않은 서비스키」), 서울시 문화행사 + 관광공사 행사정보로 대신한다. 포털에 다시 올라오면 되돌릴 수 있다.
 
 ## 데이터 소스 (경로만 적힌 것은 `https://apis.data.go.kr/`, 브라우저 직접 호출 — CORS 허용 확인함)
 
@@ -53,7 +53,8 @@
 | TAGO 버스 위치 | `1613000/BusLcInfoInqireService/getRouteAcctoBusLcList` | `cityCode`·`routeId`, 30초 주기, 혼잡도 없음 |
 | 전국 주차(서울 외) | `B553881/Parking_v1/PrkSttusInfo_v1`·`PrkOprInfo_v1`·`PrkRealtimeInfo_v1` | `format=2`(JSON)·`sigunguCd`(5자리). 응답은 `{resultCode,totalCount,<오퍼레이션명>:[…]}`. 시설·요금은 7일 저장(`board.prkLots`), 실시간만 1분마다 |
 | TAGO 지하철 시간표 | `1613000/SubwayInfo/GetKwrdFndSubwaySttnList`·`GetSubwaySttnAcctoSchdulList` | 오퍼레이션 이름이 대문자 G 로 시작. 실시간이 없는 역(수도권 밖)의 대체. 하루 한 번 받아 `board.subTT` 에 저장 |
-| 문화행사 | `B553457/cultureinfo/period2` | XML, `PageNo`·`numOfrows`·`from`·`to`(YYYYMMDD). 포털 문서를 못 열어 항목명은 기억에 의존(미검증) |
+| 문화행사(서울) | `http://openapi.seoul.go.kr:8088/{키}/json/culturalEventInfo/{from}/{to}/` | 약 2만 건, 시작일 늦은 순. 앞 2,000건을 받아 2주 안에 열리는 것만 남김(약 175건). `TITLE`·`CODENAME`·`GUNAME`·`PLACE`·`STRTDATE`·`END_DATE`·`LAT`·`LOT`·`MAIN_IMG`·`ORG_LINK`. 뒤에 `/분야/제목/날짜` 를 붙이는 필터는 시작일이 그 날짜인 것만 준다 |
+| 문화행사(서울 밖) | `B551011/KorService2/searchFestival2` | `eventStartDate`(YYYYMMDD, 그날 이후 끝나는 행사)·`_type=json`. 전국 50여 건, `mapx`·`mapy`·`firstimage`. 분류는 `lclsSystm2`(EV01 축제·EV02 공연·EV03 행사 — 이름은 추정), `cat2`·`areaCode` 는 비어 있어 쓸 수 없다 |
 | 법정동코드 | `1741000/StanReginCd/getStanReginCdList` | `type=json`, `locatadd_nm`, `region_cd` 앞 5자리=시군구·뒤 5자리=법정동 |
 | 건축인허가 | `1613000/ArchPmsHubService/getApBasisOulnInfo` | `sigunguCd`·`bjdongCd` 둘 다 필수, `startDate`·`endDate`, 좌표 없음 |
 | 주소→좌표 | `https://api.vworld.kr/req/address` | `request=getCoord&type=PARCEL`, `server.py` 중계, 결과는 `board.geo` 에 캐시 |
@@ -76,7 +77,7 @@
 - 응답의 `items` 는 결과가 없으면 빈 문자열, 1건이면 배열이 아닌 객체로 온다 — `items()` 헬퍼로 정규화.
 - 실거래가는 해제 거래(`cdealType`)를 제외하고, 이번 달은 신고 기한 때문에 건수가 적다.
 - 인증키를 URLSearchParams 로 인코딩하므로 Encoding 키가 들어오면 먼저 디코딩한다.
-- 문화행사 응답 항목명은 아직 실제 키로 확인하지 못했다(활용신청이 되면 확인할 것).
+- 문화행사 카드(`culShow()`)는 서울 열린데이터광장 키가 있고 `myRegion()` 이 서울이면 `culSeoul()`, 아니면 `culTour()`, 키가 없으면 예시. `locChanged()` 때 다시 고르고, 받은 목록은 같은 자료면 1시간 동안 다시 쓴다(`culGot`).
 - 건축인허가 응답에는 좌표가 없다. 키 없는 Nominatim 은 한국 지번 주소를 못 찾아서(빈 결과) 브이월드 지오코더를 쓴다. 브이월드 키가 없으면 목록만 나온다.
 - 어린이공원 표준데이터 응답은 `response` 로 감싸지 않고 `{header, body:{items:{item}}}` 로 온다 — `items()` 가 둘 다 받는다. 빈 결과는 `board.kidParks` 에 저장하지 않는다.
 - ITS 는 월 호출 한도가 작다(개발용 100건, 운영용 1,000건). CCTV 목록은 구역별로 30분 저장(`board.cctvCache`)하고, 「새로고침」 버튼만 강제로 다시 부른다.

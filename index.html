@@ -435,7 +435,7 @@
     <section class="card wide" id="cul">
       <div class="head">
         <div class="ico">🎭</div>
-        <div class="txt"><h2>한눈에 보는 문화행사</h2><div class="sub">오늘부터 2주 안의 공연 · 전시 · 행사</div></div>
+        <div class="txt"><h2>한눈에 보는 문화행사</h2><div class="sub" id="culSub">오늘부터 2주 안의 공연 · 전시 · 행사</div></div>
         <button class="btn ghost" data-loc>위치 변경</button>
       </div>
       <div class="body">
@@ -446,7 +446,7 @@
         </div>
         <div id="culOut"></div>
       </div>
-      <div class="foot"><span>한국문화정보원 한눈에보는문화정보조회서비스</span><span id="culFoot"></span></div>
+      <div class="foot"><span id="culSrc">서울시 문화행사 정보 · 한국관광공사 행사정보</span><span id="culFoot"></span></div>
     </section>
 
     <!-- 건축인허가 지도 -->
@@ -567,7 +567,7 @@
 
   <label for="keyInput">공공데이터포털 <small>— 버스 · 여행지 · 실거래가 · 문화행사 · 건축인허가</small></label>
   <input type="password" id="keyInput" placeholder="data.go.kr 일반 인증키 (Encoding·Decoding 모두 가능)" autocomplete="off">
-  <p class="muted" style="font-size:12px;margin:6px 0 0"><a href="https://www.data.go.kr" target="_blank" rel="noopener">data.go.kr</a>에서 활용신청: 「국토교통부_(TAGO)_버스도착정보」, 「국토교통부_(TAGO)_버스정류소정보」, 「서울특별시_정류소정보조회 서비스」(서울 버스), 「한국관광공사_국문 관광정보 서비스_GW」, 「국토교통부_아파트 매매 실거래가 자료」, 「서울특별시_버스위치정보조회 서비스」·「서울특별시_노선정보조회 서비스」(버스 위치 지도), 「한국문화정보원_한눈에보는문화정보조회서비스」(문화행사), 「국토교통부_건축HUB_건축인허가정보 서비스」·「행정안전부_행정표준코드_법정동코드」(건축인허가), 「행정안전부_착한가격업소 현황」(도장깨기), 「전국도시공원정보표준데이터」(놀이터)</p>
+  <p class="muted" style="font-size:12px;margin:6px 0 0"><a href="https://www.data.go.kr" target="_blank" rel="noopener">data.go.kr</a>에서 활용신청: 「국토교통부_(TAGO)_버스도착정보」, 「국토교통부_(TAGO)_버스정류소정보」, 「서울특별시_정류소정보조회 서비스」(서울 버스), 「한국관광공사_국문 관광정보 서비스_GW」, 「국토교통부_아파트 매매 실거래가 자료」, 「서울특별시_버스위치정보조회 서비스」·「서울특별시_노선정보조회 서비스」(버스 위치 지도), 「국토교통부_건축HUB_건축인허가정보 서비스」·「행정안전부_행정표준코드_법정동코드」(건축인허가), 「행정안전부_착한가격업소 현황」(도장깨기), 「전국도시공원정보표준데이터」(놀이터)</p>
 
   <label for="seoulKeyInput">서울 열린데이터광장 <small>— 주차장 빈자리</small></label>
   <input type="password" id="seoulKeyInput" placeholder="data.seoul.go.kr 인증키" autocomplete="off">
@@ -1274,7 +1274,7 @@ function locChanged() {
   parkShow(); gasShow(); restNear(true);
   if ($("#busName")) { if (!$("#busRes").children.length) busLocMap(); } // 정류장 고르는 중이면 주변 정류장을 다시 찍는다
   else if (!hasKey() || !store.get("stop", null)?.lat) busStopPin();
-  if (culItems) culRender();
+  culShow();
   if (!hasKey()) archShow();
   gpShow(); cctvShow(); playShow();
   aptFollowLoc();
@@ -1689,18 +1689,42 @@ function culDemo() {
     ["시민 합창단 송년 음악회", "음악", "인천", "강변 콘서트홀", -0.05, -0.3, 6, 6], ["한국 현대사진 40년", "미술", "부산", "중앙 사진미술관", -2.39, 2.1, -10, 30]]
     .map(([title, realm, area, place, dy, dx, s, e]) => ({ title, realm, area, place, img: "", start: d(s), end: d(e), lat: DEFAULT_LOC.lat + dy, lng: DEFAULT_LOC.lng + dx }));
 }
+// 서울은 서울시 문화행사(공연·전시), 그 밖은 한국관광공사 행사정보(축제·행사). 받은 목록은 1시간 동안 다시 쓴다.
+let culGot = { src: "", at: 0 }, culRun = 0;
+async function culSeoul() {
+  const from = ymd(new Date()), to = ymd(new Date(Date.now() + 14 * 864e5)), day = v => String(v || "").replace(/\D/g, "").slice(0, 8);
+  // 시작일이 늦은 순으로 온다. 앞쪽 2,000건이면 지금 열리는 행사가 거의 다 들어온다.
+  const pages = await Promise.all([[1, 1000], [1001, 2000]].map(([a, z]) => seoulOpen("culturalEventInfo", a, z)));
+  return pages.flatMap(b => b.row || []).map(r => {
+    let lat = +r.LAT || null, lng = +r.LOT || null;
+    if (lat > 90) [lat, lng] = [lng, lat]; // 위도·경도가 뒤바뀐 행
+    return { title: r.TITLE, realm: r.CODENAME, area: r.GUNAME, place: r.PLACE, img: r.MAIN_IMG, start: day(r.STRTDATE), end: day(r.END_DATE), lat, lng, link: r.ORG_LINK || r.HMPG_ADDR || "" };
+  }).filter(x => x.title && x.start <= to && x.end >= from);
+}
+async function culTour() {
+  const to = ymd(new Date(Date.now() + 60 * 864e5));
+  const list = items(await api("B551011/KorService2/searchFestival2", { MobileOS: "ETC", MobileApp: "DongneBoard", _type: "json", numOfRows: 300, pageNo: 1, arrange: "A", eventStartDate: ymd(new Date()) }));
+  return list.map(r => ({ title: r.title, realm: { EV01: "축제", EV02: "공연", EV03: "행사" }[r.lclsSystm2] || "행사", area: String(r.addr1 || "").split(" ")[0].replace(/통합특별시|특별자치도|특별자치시|특별시|광역시|도$/, "").replace(/^(충청|전라|경상)(남|북)$/, (m, a, b) => a[0] + b) || "",
+    place: String(r.addr1 || "").split(" ").slice(1, 3).join(" "), img: r.firstimage || r.firstimage2 || "", start: String(r.eventstartdate || ""), end: String(r.eventenddate || ""), lat: +r.mapy || null, lng: +r.mapx || null, link: "" }))
+    .filter(x => x.title && x.start <= to);
+}
 async function culShow() {
-  if (!hasKey()) { culItems = culDemo(); $("#culFoot").innerHTML = DEMO; }
-  else {
+  const run = ++culRun;
+  let seoul = false;
+  if (store.get("seoulKey", "")) { try { seoul = /서울/.test((await myRegion()).sido); } catch {} }
+  if (run !== culRun) return;
+  const src = seoul ? "seoul" : hasKey() ? "tour" : "demo";
+  $("#culSub").textContent = src === "tour" ? "오늘부터 두 달 안의 축제 · 행사" : "오늘부터 2주 안의 공연 · 전시 · 행사";
+  $("#culSrc").textContent = src === "seoul" ? "서울시 문화행사 정보" : src === "tour" ? "한국관광공사 행사정보" : "서울시 문화행사 정보 · 한국관광공사 행사정보";
+  if (src === "demo") { culItems = culDemo(); culGot = { src, at: 0 }; $("#culFoot").innerHTML = DEMO; }
+  else if (!(culItems && culGot.src === src && Date.now() - culGot.at < 36e5)) {
     $("#culOut").innerHTML = '<div class="muted">문화행사를 불러오는 중…</div>';
     try {
-      const doc = await api("B553457/cultureinfo/period2", { PageNo: 1, numOfrows: 100, from: ymd(new Date()), to: ymd(new Date(Date.now() + 14 * 864e5)), sortStdr: 1 }, "xml");
-      culItems = [...doc.querySelectorAll("item")].map(el => {
-        const g = t => el.querySelector(t)?.textContent?.trim() ?? "";
-        return { title: g("title"), realm: g("realmName"), area: g("area"), place: g("place"), img: g("thumbnail"), start: g("startDate"), end: g("endDate"), lat: +g("gpsY") || null, lng: +g("gpsX") || null };
-      }).filter(x => x.title);
+      const list = await (src === "seoul" ? culSeoul() : culTour());
+      if (run !== culRun) return;
+      culItems = list; culGot = { src, at: Date.now() };
       $("#culFoot").textContent = `${culItems.length}건 · ${hhmmss()}`;
-    } catch (e) { culItems = null; $("#culOut").innerHTML = `<div class="err">${esc(e.message)}</div>`; return; }
+    } catch (e) { if (run !== culRun) return; culItems = null; $("#culOut").innerHTML = `<div class="err">${esc(e.message)}</div>`; return; }
   }
   const fill = (sel, first, vals) => { const cur = $(sel).value; $(sel).innerHTML = `<option value="">${first}</option>` + [...new Set(vals.filter(Boolean))].sort().map(v => `<option>${esc(v)}</option>`).join(""); $(sel).value = cur; if ($(sel).selectedIndex < 0) $(sel).value = ""; };
   fill("#culArea", "전체 지역", culItems.map(x => x.area));
@@ -1714,7 +1738,7 @@ function culRender() {
   list.sort($("#culSort").value === "near" ? (a, b) => (a.km ?? 1e9) - (b.km ?? 1e9) : (a, b) => String(a.start).localeCompare(String(b.start)));
   $("#culOut").innerHTML = list.length ? `<div class="strip">${list.slice(0, 30).map(x => {
     const img = x.img ? String(x.img).replace(/^http:/, "https:") : "", s = dotDate(x.start), e = dotDate(x.end);
-    return `<a class="poster" href="https://search.naver.com/search.naver?query=${encodeURIComponent(x.title)}" target="_blank" rel="noopener">
+    return `<a class="poster" href="${/^https?:/.test(x.link || "") ? esc(x.link) : "https://search.naver.com/search.naver?query=" + encodeURIComponent(x.title)}" target="_blank" rel="noopener">
       <div class="img">${img ? `<img src="${esc(img)}" alt="" loading="lazy" onerror="this.remove()">` : ""}${x.realm ? `<span class="chip">${esc(x.realm)}</span>` : ""}</div>
       <b>${esc(x.title)}</b>
       <div class="meta">${esc([x.place, x.km != null ? fmtDist(x.km) : ""].filter(Boolean).join(" · "))}</div>
