@@ -504,6 +504,8 @@
       <div class="body">
         <div class="cctv-grid" id="cctvGrid"></div>
         <h3 class="mini">내 위치 주변 CCTV <button class="btn ghost" id="cctvReload" style="font-size:12px">새로고침</button></h3>
+        <div id="cctvMapMsg" class="muted" style="font-size:13px;margin-bottom:8px" hidden>지도의 점을 누르면 모아보기에 담기고(★ 노란 점), 다시 누르면 빠집니다.</div>
+        <div id="cctvMap" class="minimap" style="height:340px;margin-bottom:12px" hidden></div>
         <div class="cam-list" id="cctvList"></div>
       </div>
       <div class="foot"><span>국토교통부 국가교통정보센터(ITS) 교통 CCTV</span><span id="cctvFoot"></span></div>
@@ -1169,7 +1171,7 @@ const fmtDist = km => km < 1 ? Math.round(km * 1000) + "m" : km.toFixed(1) + "km
 const hasMap = () => typeof L !== "undefined";
 // 카드 안의 작은 지도. pins: [{lat, lng, label, color, tag(항상 보이는 짧은 글), click}], me: 내 위치(파란 점)
 const miniMaps = {};
-function miniMap(id, pins, me) {
+function miniMap(id, pins, me, fit) { // fit: 화면을 맞출 핀(없으면 전부)
   const el = document.getElementById(id); if (!el) return;
   pins = (pins || []).filter(p => p.lat > 30 && p.lng > 120);
   if (!hasMap() || (!pins.length && !me)) { el.hidden = true; return; } // 핀이 없어도 내 위치가 있으면 그 자리를 보여 준다
@@ -1185,7 +1187,7 @@ function miniMap(id, pins, me) {
     if (p.tag) mk.bindPopup(esc(p.label));
     if (p.click) mk.on("click", p.click);
   });
-  const pts = [...pins.map(p => [p.lat, p.lng]), ...(me ? [[me.lat, me.lng]] : [])], key = JSON.stringify(pts);
+  const pts = [...(fit && fit.length ? fit : pins).map(p => [p.lat, p.lng]), ...(me ? [[me.lat, me.lng]] : [])], key = JSON.stringify(pts);
   m.map.invalidateSize();
   if (key !== m.key) { m.key = key; pts.length > 1 ? m.map.fitBounds(L.latLngBounds(pts).pad(0.12), { maxZoom: 17 }) : m.map.setView(pts[0], 16); } // 같은 자리면 사용자가 옮긴 화면을 건드리지 않는다
 }
@@ -2070,7 +2072,7 @@ async function gpShow() {
 }
 
 /* ---------- 교통 CCTV ---------- */
-let cctvHls = [], cctvNear = [];
+let cctvHls = [], cctvNear = [], cctvAll = [];
 // ITS 는 월 호출 한도가 작다(개발용 100건). 같은 구역 목록은 30분 동안 저장해 두고 다시 쓴다.
 let cctvForce = false;
 async function itsFetch(type, box) {
@@ -2109,7 +2111,7 @@ function cctvList() {
 }
 async function cctvShow() {
   if (!store.get("itsKey", "")) {
-    cctvNear = [];
+    cctvNear = []; cctvAll = []; miniMap("cctvMap", []); $("#cctvMapMsg").hidden = true;
     cctvPlay(["경부선 서초IC", "올림픽대로 한남대교", "강변북로 성수"].map(name => ({ name, note: "ITS 인증키를 넣으면 실시간 영상이 나옵니다" })));
     $("#cctvList").innerHTML = '<div class="muted">「인증키 설정」에 ITS 키를 넣으면 내 위치 주변 CCTV 목록이 나옵니다.</div>';
     $("#cctvFoot").innerHTML = DEMO;
@@ -2120,9 +2122,10 @@ async function cctvShow() {
     const loc = getLoc(), box = [loc.lng - 0.15, loc.lng + 0.15, loc.lat - 0.12, loc.lat + 0.12];
     const res = await Promise.all(["ex", "its"].map(t => itsFetch(t, box).catch(() => [])));
     const seen = new Set();
-    cctvNear = res.flat().filter(c => c.name && c.lat && !seen.has(c.name) && seen.add(c.name))
-      .map(c => ({ ...c, km: distKm(loc.lat, loc.lng, c.lat, c.lng) })).sort((a, b) => a.km - b.km).slice(0, 16);
-    cctvList();
+    cctvAll = res.flat().filter(c => c.name && c.lat && !seen.has(c.name) && seen.add(c.name))
+      .map(c => ({ ...c, km: distKm(loc.lat, loc.lng, c.lat, c.lng) })).sort((a, b) => a.km - b.km).slice(0, 150);
+    cctvNear = cctvAll.slice(0, 16);
+    cctvList(); cctvMapDraw();
     const fav = store.get("cctvFav", []).slice(0, 4);
     const cams = await Promise.all(fav.map(async f => { // 즐겨찾기는 멀리 있어도 그 자리에서 다시 찾아 영상 주소를 받는다
       let hit = cctvNear.find(c => c.name === f.name);
@@ -2133,13 +2136,24 @@ async function cctvShow() {
     $("#cctvFoot").textContent = (fav.length ? `모아보기 ${fav.length}개` : "가까운 2곳 표시 중 · ★로 골라 보세요") + " · " + hhmmss();
   } catch (e) { $("#cctvList").innerHTML = `<div class="err">${esc(e.message || "CCTV 정보를 받지 못했습니다.")}</div>`; }
 }
-$("#cctvList").onclick = ev => {
-  const b = ev.target.closest(".bell"); if (!b) return;
-  const c = cctvNear[+b.dataset.i]; let fav = store.get("cctvFav", []);
+function cctvToggle(c) { // 모아보기에 담거나 뺀다(최대 4개, 넘치면 가장 먼저 담은 것부터 뺀다)
+  let fav = store.get("cctvFav", []);
   if (fav.some(f => f.name === c.name)) fav = fav.filter(f => f.name !== c.name);
   else { if (fav.length >= 4) fav.shift(); fav.push({ name: c.name, lat: c.lat, lng: c.lng }); }
   store.set("cctvFav", fav);
   cctvShow();
+}
+// 주변 CCTV 를 지도에. 화면은 가까운 16곳에 맞추고, 그 밖의 것은 지도를 옮기면 보인다
+function cctvMapDraw() {
+  const fav = store.get("cctvFav", []), on = c => fav.some(f => f.name === c.name);
+  const pin = c => ({ lat: c.lat, lng: c.lng, label: `${on(c) ? "★ " : ""}${c.name} — 눌러서 모아보기에 ${on(c) ? "빼기" : "담기"}`, color: on(c) ? "#f59e0b" : "#64748b", click: () => cctvToggle(c) });
+  const far = fav.filter(f => !cctvAll.some(c => c.name === f.name)); // 멀리 있는 즐겨찾기도 찍어 둔다
+  miniMap("cctvMap", [...cctvAll.filter(c => !on(c)), ...cctvAll.filter(on), ...far].map(pin), getLoc(), cctvNear.map(pin));
+  $("#cctvMapMsg").hidden = $("#cctvMap").hidden;
+}
+$("#cctvList").onclick = ev => {
+  const b = ev.target.closest(".bell"); if (!b) return;
+  cctvToggle(cctvNear[+b.dataset.i]);
 };
 $("#cctvReload").onclick = async () => { cctvForce = true; try { await cctvShow(); } finally { cctvForce = false; } };
 
