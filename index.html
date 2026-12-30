@@ -380,7 +380,7 @@
       </div>
       <div class="body">
         <div class="form-row">
-          <span class="muted grow" style="font-size:13px">지도의 빈 곳을 눌러 「여기를 내 위치로」를 고르면 그 자리의 시군구로 바뀝니다.</span>
+          <span class="muted grow" style="font-size:13px">지도의 빈 곳을 눌러 「여기를 내 위치로」를 고르면 그 자리에서 가까운 단지를 보여 줍니다.</span>
           <select id="aptSize" aria-label="전용면적">
             <option value="all">전체 면적</option><option value="s">60㎡ 이하</option>
             <option value="m" selected>60~85㎡</option><option value="l">85㎡ 초과</option>
@@ -388,6 +388,7 @@
         </div>
         <div id="aptMap" class="minimap" style="height:420px;margin-bottom:8px" hidden></div>
         <div id="aptMapMsg" class="muted" style="margin-bottom:12px;font-size:13px" hidden></div>
+        <div id="aptNear"></div>
         <div id="aptOut"></div>
       </div>
       <div class="foot"><span>국토교통부 아파트 매매 실거래가 자료</span><span id="aptFoot"></span></div>
@@ -1053,7 +1054,8 @@ function renderApt(months, perMonth, size) {
       <path class="line" d="${path}"/>
       ${rows.map((r, i) => r.median != null ? `<circle class="dot" data-d="${i}" cx="${X(i)}" cy="${Y(r.median)}" r="4" pointer-events="none"/>` : "").join("")}
     </svg>
-    <ul class="deals">${recent.map(x => `<li><span class="nm">${esc(x.name)} <small>${esc(x.dong)} · ${Math.round(x.area)}㎡ · ${esc(x.floor)}층 · ${x.m}.${x.d}</small></span><span class="pr">${eok(x.amount)}</span></li>`).join("")}</ul>`;
+    <div class="muted" style="margin-top:14px;font-size:13px">시군구 전체 최근 거래</div>
+    <ul class="deals" style="margin-top:4px">${recent.map(x => `<li><span class="nm">${esc(x.name)} <small>${esc(x.dong)} · ${Math.round(x.area)}㎡ · ${esc(x.floor)}층 · ${x.m}.${x.d}</small></span><span class="pr">${eok(x.amount)}</span></li>`).join("")}</ul>`;
 
   const svg = $("#aptOut svg"), read = $("#aptRead");
   const pick = i => {
@@ -1069,19 +1071,35 @@ function renderApt(months, perMonth, size) {
 
 let aptData = null, aptMapRun = 0, aptRun = 0;
 let aptCode = ""; // 보고 있는 시군구 코드(5자리). 지역은 따로 고르지 않고 내 위치(지도에서 누른 자리)를 따라간다
-// 거래가 많은 단지를 지도에. 실거래가 응답에는 좌표가 없어 「시군구 + 동 + 지번」을 브이월드로 좌표로 바꾼다(결과는 저장)
+let aptNear = [], aptSel = ""; // 내 위치에서 가까운 단지들, 거래 내역을 펼친 단지
+const aptDay = t => t.ym + String(t.d).padStart(2, "0");
+const aptSubSet = code => { const gu = SEOUL.find(([c]) => c === code); $("#aptSub").textContent = (gu ? "서울 " + gu[1] : store.get("sggName", {})[code] || "코드 " + code) + " · 최근 12개월 아파트 매매"; };
+function aptNearDraw() {
+  const el = $("#aptNear");
+  if (!aptNear.length) { el.innerHTML = ""; return; }
+  const sel = aptNear.find(c => c.k === aptSel) || aptNear[0];
+  el.innerHTML = `
+    <div class="muted" style="font-size:13px">내 위치에서 가까운 단지 ${aptNear.length}곳 · 오른쪽은 가장 최근 실거래가 · 누르면 그 단지의 거래 내역</div>
+    <ul class="deals" style="margin-top:4px">${aptNear.map(c => `<li data-k="${esc(c.k)}" style="cursor:pointer${c === sel ? ";background:var(--line)" : ""}"><span class="nm">${esc(c.name)} <small>${esc(c.dong)} · ${fmtDist(c.km)} · ${c.a.length}건 · 중위 ${eok(median(c.a.map(t => t.amount)))}</small></span><span class="pr">${eok(c.a[0].amount)}</span></li>`).join("")}</ul>
+    <div class="muted" style="margin-top:12px;font-size:13px">${esc(sel.name)} (${esc(sel.k)}) · 12개월 거래 ${sel.a.length}건${sel.a.length > 10 ? " 중 최근 10건" : ""}</div>
+    <ul class="deals" style="margin:4px 0 16px">${sel.a.slice(0, 10).map(t => `<li><span class="nm">${t.ym.slice(2, 4)}.${t.m}.${t.d} <small>${Math.round(t.area)}㎡ · ${esc(t.floor)}층</small></span><span class="pr">${eok(t.amount)}</span></li>`).join("")}</ul>`;
+}
+$("#aptNear").onclick = e => { const li = e.target.closest("li[data-k]"); if (li) { aptSel = li.dataset.k; aptNearDraw(); } };
+// 내 위치에서 가까운 단지를 지도와 목록에. 실거래가 응답에는 좌표가 없어 「시군구 + 동 + 지번」을 브이월드로 좌표로 바꾼다(결과는 저장).
+// 단지를 전부 바꾸면 수백 건이라, 동마다 대표 단지 하나로 가까운 동을 먼저 고른 뒤 그 동들의 단지만 바꾼다
 async function aptMap(perMonth, size, code) {
-  const run = ++aptMapRun, msg = t => { $("#aptMapMsg").hidden = !t; $("#aptMapMsg").textContent = t || ""; };
-  miniMap("aptMap", [], getLoc()); msg(""); // 단지를 찾기 전에도 내 위치는 보여 줘서 지도를 눌러 지역을 바꿀 수 있다
+  const run = ++aptMapRun, me = getLoc(), msg = t => { $("#aptMapMsg").hidden = !t; $("#aptMapMsg").textContent = t || ""; };
+  miniMap("aptMap", [], me); msg(""); aptNear = []; aptNearDraw(); // 단지를 찾기 전에도 내 위치는 보여 줘서 지도를 눌러 지역을 바꿀 수 있다
   if (!hasKey() || !code) return;
-  if (!store.get("vworldKey", "")) return msg("브이월드 인증키를 넣으면 거래가 많은 단지를 지도에 보여 드립니다.");
+  if (!store.get("vworldKey", "")) return msg("브이월드 인증키를 넣으면 내 위치에서 가까운 단지를 보여 드립니다.");
   const by = new Map();
-  perMonth.flat().filter(t => sizeOk[size](t.area) && t.jibun).forEach(t => { const k = t.dong + " " + t.jibun; if (!by.has(k)) by.set(k, { name: t.name, k, a: [] }); by.get(k).a.push(t.amount); });
-  const top = [...by.values()].sort((x, y) => y.a.length - x.a.length).slice(0, 15);
-  if (!top.length) return;
+  perMonth.flat().filter(t => sizeOk[size](t.area) && t.jibun).forEach(t => { const k = t.dong + " " + t.jibun; if (!by.has(k)) by.set(k, { name: t.name, dong: t.dong, k, a: [] }); by.get(k).a.push(t); });
+  if (!by.size) return;
+  const dongs = new Map();
+  [...by.values()].sort((x, y) => y.a.length - x.a.length).forEach(c => { c.a.sort((x, y) => aptDay(y).localeCompare(aptDay(x))); if (!dongs.has(c.dong)) dongs.set(c.dong, []); dongs.get(c.dong).push(c); });
   try {
     const names = store.get("sggName", {});
-    if (!names[code]) { // 시군구 이름(예: 경기도 성남시 분당구). 서울은 목록에서, 그 밖은 브이월드 행정구역(시군구)에서 코드로 찾는다
+    if (!names[code]) { // 시군구 이름(예: 경기도 성남시 분당구). 보통은 aptFollowLoc() 이 넣어 둔다. 없으면 서울은 목록에서, 그 밖은 브이월드 행정구역(시군구)에서 코드로 찾는다
       const gu = SEOUL.find(([c]) => c === code);
       let nm = gu ? "서울특별시 " + gu[1] : "";
       for (let i = 0; !nm && i < 3; i++) { // 가끔 「인증키 정보가 올바르지 않습니다」가 섞여 와서 몇 번 다시 부른다
@@ -1091,19 +1109,35 @@ async function aptMap(perMonth, size, code) {
         if (!nm) await new Promise(r => setTimeout(r, 500));
       }
       if (run !== aptMapRun) return;
-      if (!nm) return msg("이 시군구의 이름을 찾지 못해 지도를 그리지 못했습니다.");
-      names[code] = nm; store.set("sggName", names);
+      if (!nm) return msg("이 시군구의 이름을 찾지 못해 가까운 단지를 찾지 못했습니다.");
+      names[code] = store.get("sggName", {})[code] || nm; store.set("sggName", { ...store.get("sggName", {}), [code]: names[code] });
     }
-    msg("단지 위치를 찾는 중…");
-    const pins = [];
-    for (const c of top) {
+    msg("가까운 단지를 찾는 중…");
+    const locate = async c => { // 좌표와 내 위치까지의 거리를 채운다
+      if (c.km != null) return c.km;
       let ll = null;
       for (let i = 0; i < 2; i++) { try { ll = await geocode(`${names[code]} ${c.k}`, "parcel"); break; } catch (e) { if (i) throw e; await new Promise(r => setTimeout(r, 500)); } } // 브이월드가 가끔 키 오류를 섞어 준다
+      if (ll) { c.lat = ll[0]; c.lng = ll[1]; }
+      return c.km = ll ? distKm(me.lat, me.lng, ll[0], ll[1]) : Infinity;
+    };
+    const order = [];
+    for (const [dong, list] of dongs) { // 동마다 거래가 가장 많은 단지(못 찾으면 그다음 단지)로 그 동까지의 거리를 잰다
+      let km = await locate(list[0]);
+      if (km === Infinity && list[1]) km = await locate(list[1]);
       if (run !== aptMapRun) return;
-      if (ll) pins.push({ lat: ll[0], lng: ll[1], tag: eok(median(c.a)), label: `${c.name} · 중위 ${eok(median(c.a))} · 12개월 ${c.a.length}건`, color: "#7c3aed" });
+      order.push({ list, km });
     }
-    miniMap("aptMap", pins, getLoc(), pins);
-    msg(pins.length ? `거래가 많은 단지 ${pins.length}곳 · 표시는 12개월 중위 매매가 · 점을 누르면 단지 이름과 거래 건수` : "단지 위치를 찾지 못했습니다.");
+    order.sort((x, y) => x.km - y.km);
+    const got = [];
+    for (let i = 0; i < order.length && i < 8 && !(i >= 3 && got.length >= 12); i++) { // 가까운 동 3곳은 꼭 보고, 12곳이 찰 때까지 최대 8개 동
+      for (const c of order[i].list) { if (await locate(c) !== Infinity) got.push(c); if (run !== aptMapRun) return; }
+    }
+    aptNear = got.sort((x, y) => x.km - y.km).slice(0, 12);
+    if (!aptNear.some(c => c.k === aptSel)) aptSel = aptNear[0]?.k || "";
+    const pins = aptNear.map(c => ({ lat: c.lat, lng: c.lng, tag: eok(c.a[0].amount), label: `${c.name} · 최근 ${eok(c.a[0].amount)} · 중위 ${eok(median(c.a.map(t => t.amount)))} · 12개월 ${c.a.length}건`, color: "#7c3aed", click: () => { aptSel = c.k; aptNearDraw(); } }));
+    miniMap("aptMap", pins, me, pins);
+    aptNearDraw();
+    msg(pins.length ? "지도의 가격은 단지별 가장 최근 실거래가 · 점을 누르면 아래에 그 단지의 거래 내역" : "가까운 단지의 위치를 찾지 못했습니다.");
   } catch (e) { if (run === aptMapRun) msg("지도: " + e.message); }
 }
 async function aptGo() {
@@ -1122,8 +1156,7 @@ async function aptGo() {
     if (run !== aptRun) return;
     aptData = { months, perMonth, code };
     store.set("apt", { code });
-    const gu = SEOUL.find(([c]) => c === code);
-    $("#aptSub").textContent = (gu ? "서울 " + gu[1] : store.get("sggName", {})[code] || "코드 " + code) + " · 최근 12개월 아파트 매매";
+    aptSubSet(code);
     $("#aptFoot").textContent = "이번 달은 신고 기한(30일) 때문에 건수가 적게 보입니다";
     renderApt(months, perMonth, size);
     aptMap(perMonth, size, code);
@@ -1138,19 +1171,21 @@ async function aptFollowLoc() {
   const run = ++aptLocRun, loc = getLoc();
   let code = "";
   try {
-    if (store.get("vworldKey", "")) {
-      for (let i = 0; !code && i < 3; i++) { // 가끔 키 오류가 섞여 와서 몇 번 다시 부른다
-        const r = await fetch("/proxy/vworld/data?" + new URLSearchParams({ service: "data", request: "GetFeature", data: "LT_C_ADSIGG_INFO", geomFilter: `POINT(${loc.lng} ${loc.lat})`, crs: "EPSG:4326", geometry: "false", format: "json", size: 1, key: store.get("vworldKey", "") }));
+    if (store.get("vworldKey", "")) { // 좌표 → 지번 주소. 법정동코드 앞 5자리가 시군구 코드다(행정구역 조회 쪽은 키 오류가 잦아 쓰지 않는다)
+      for (let i = 0; !code && i < 2; i++) {
+        const r = await fetch("/proxy/vworld/address?" + new URLSearchParams({ service: "address", request: "getAddress", version: "2.0", crs: "epsg:4326", format: "json", type: "PARCEL", point: loc.lng + "," + loc.lat, key: store.get("vworldKey", "") }));
         if (!r.ok) break;
-        const p = (await r.json())?.response?.result?.featureCollection?.features?.[0]?.properties;
-        if (p?.sig_cd) { code = String(p.sig_cd); store.set("sggName", { ...store.get("sggName", {}), [code]: p.full_nm }); }
+        const j = (await r.json())?.response, st = j?.result?.[0]?.structure;
+        if (/^\d{5}/.test(st?.level4LC || "")) { code = st.level4LC.slice(0, 5); store.set("sggName", { ...store.get("sggName", {}), [code]: `${st.level1} ${st.level2}` }); }
+        else if (j?.status !== "ERROR") break; // 주소가 없는 자리(산·강)
         else await new Promise(r => setTimeout(r, 500));
       }
     }
     if (!code) { const cds = await sggCodes(await myRegion()); if (cds.length === 1) code = cds[0]; }
   } catch {}
   if (run !== aptLocRun) return;
-  if (!code || code === aptCode) { // 같은 시군구 안에서 옮겼거나 시군구를 못 찾았으면 지도의 내 위치만 다시 찍는다
+  if (!code || code === aptCode) { // 같은 시군구 안에서 옮겼으면 가까운 단지만 다시 찾는다
+    if (aptData?.code) aptSubSet(aptData.code);
     if (aptData?.code) aptMap(aptData.perMonth, $("#aptSize").value, aptData.code);
     if (!aptCode) $("#aptOut").innerHTML = '<div class="muted">이 위치의 시군구를 찾지 못했습니다. 지도에서 다른 자리를 눌러 보세요. (브이월드 인증키가 있으면 구 단위까지 정확히 찾습니다)</div>';
     return;
