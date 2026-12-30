@@ -507,7 +507,7 @@
         <div id="cctvMap" class="minimap" style="height:340px;margin-bottom:12px" hidden></div>
         <div class="cam-list" id="cctvList"></div>
       </div>
-      <div class="foot"><span>국토교통부 국가교통정보센터(ITS) 교통 CCTV</span><span id="cctvFoot"></span></div>
+      <div class="foot"><span>국토교통부 국가교통정보센터(ITS) · 경기도교통정보센터 교통 CCTV</span><span id="cctvFoot"></span></div>
     </section>
 
     <!-- 그림책 -->
@@ -2142,6 +2142,33 @@ async function itsFetch(type, box) {
   if (rows.length) { cache[id] = { t: Date.now(), rows }; try { store.set("cctvCache", cache); } catch {} }
   return rows;
 }
+// 경기도교통정보센터 누리집 지도가 쓰는 공개 목록(시내 도로·지방도 약 3,700곳, 키 없음). 공식 OpenAPI 의 CCTV 조회는 빈 응답만 와서 쓰지 못한다.
+// 「id/이름/경도/위도/…」 레코드가 @ 로 이어져 온다. server.py 중계가 있어야 하고, 한 번 받은 목록은 화면을 닫을 때까지 쓴다
+let gitsAll = null;
+async function gitsList() {
+  if (gitsAll) return gitsAll;
+  if (location.protocol !== "http:") return [];
+  const r = await fetch("/proxy/gitsweb/map/webLoadCCTVData.do");
+  if (!r.ok) return [];
+  const rows = (await r.text()).split("@").map(x => x.split("/")).filter(p => p.length >= 7)
+    .map(p => ({ gid: p[0], name: p.slice(1, p.length - 5).join("/").trim(), lng: +p[p.length - 5], lat: +p[p.length - 4] })).filter(c => /^\d+$/.test(c.gid) && c.name && c.lat && c.lng);
+  if (rows.length) gitsAll = rows;
+  return rows;
+}
+// 경기도 CCTV 의 영상 주소는 볼 때마다 영상 안내 창에서 새로 받는다(주소에 그때그때 바뀌는 값이 붙는다).
+// 안내 창은 두 가지다: <video src> 에 MP4 주소가 바로 있는 것, 「…!hls」 주소를 한 번 더 불러야 HLS 주소(글자)가 오는 것
+async function gitsUrl(gid) {
+  try {
+    const t = await (await fetch("/proxy/gitsweb/popup/webCctvPopup.do?cctvId=" + encodeURIComponent(gid))).text();
+    const mp4 = (t.match(/<video[^>]+src="(https:\/\/gitsview\.gg\.go\.kr\/[^"]+)"/) || [])[1];
+    if (mp4) return mp4;
+    const ask = (t.match(/\$\.get\("(\/\/gitsview\.gg\.go\.kr\/[^"]+!hls)"/) || [])[1];
+    const u = ask ? (await (await fetch("https:" + ask)).text()).trim() : "";
+    return /^https:\/\/\S+$/.test(u) ? u : "";
+  } catch { return ""; }
+}
+const camUrl = async c => c.url || (c.gid ? await gitsUrl(c.gid) : "");
+const camKey = c => c.gid ? "g" + c.gid : c.name; // 경기도 것은 이름이 겹치는 곳이 있어 id 로 구분한다
 async function itsFetchRaw(type, box) {
   const r = await fetch("https://openapi.its.go.kr:9443/cctvInfo?" + new URLSearchParams({ apiKey: store.get("itsKey", ""), type, cctvType: 1, minX: box[0], maxX: box[1], minY: box[2], maxY: box[3], getType: "json" }));
   const t = (await r.text()).trim();
@@ -2159,17 +2186,19 @@ function cctvPlay(cams) {
   cams.forEach((c, i) => {
     if (!c.url) return;
     const v = $("#cam" + i);
-    if (typeof Hls !== "undefined" && Hls.isSupported()) { const h = new Hls(); h.loadSource(c.url); h.attachMedia(v); cctvHls.push(h); }
+    if (!/\.m3u8/i.test(c.url) && /gitsview\.gg\.go\.kr/.test(c.url)) { v.loop = true; v.src = c.url; } // 경기도는 MP4
+    else if (typeof Hls !== "undefined" && Hls.isSupported()) { const h = new Hls(); h.loadSource(c.url); h.attachMedia(v); cctvHls.push(h); }
     else v.src = c.url; // 사파리는 HLS 를 직접 재생한다
   });
 }
 function cctvList() {
   const fav = store.get("cctvFav", []);
-  $("#cctvList").innerHTML = cctvNear.map((c, i) => `<div class="prow"><div><div class="nm" style="font-weight:500">${esc(c.name)}</div><div class="meta">${fmtDist(c.km)}</div></div>
-      <button class="bell${fav.some(f => f.name === c.name) ? " on" : ""}" data-i="${i}" title="모아보기에 추가" aria-label="${esc(c.name)} 모아보기에 추가">★</button></div>`).join("") || '<div class="muted">주변에 CCTV가 없습니다. 위치를 바꿔 보세요.</div>';
+  $("#cctvList").innerHTML = cctvNear.map((c, i) => `<div class="prow"><div><div class="nm" style="font-weight:500">${esc(c.name)}</div><div class="meta">${fmtDist(c.km)}${c.gid ? " · 경기도 시내·지방도" : ""}</div></div>
+      <button class="bell${fav.some(f => camKey(f) === camKey(c)) ? " on" : ""}" data-i="${i}" title="모아보기에 추가" aria-label="${esc(c.name)} 모아보기에 추가">★</button></div>`).join("") || '<div class="muted">주변에 CCTV가 없습니다. 위치를 바꿔 보세요.</div>';
 }
 async function cctvShow() {
-  if (!store.get("itsKey", "")) {
+  const its = !!store.get("itsKey", ""), gits = await gitsList().catch(() => []);
+  if (!its && !gits.length) {
     cctvNear = []; cctvAll = []; miniMap("cctvMap", []); $("#cctvMapMsg").hidden = true;
     cctvPlay(["경부선 서초IC", "올림픽대로 한남대교", "강변북로 성수"].map(name => ({ name, note: "ITS 인증키를 넣으면 실시간 영상이 나옵니다" })));
     $("#cctvList").innerHTML = '<div class="muted">「인증키 설정」에 ITS 키를 넣으면 내 위치 주변 CCTV 목록이 나옵니다.</div>';
@@ -2179,34 +2208,36 @@ async function cctvShow() {
   $("#cctvList").innerHTML = '<div class="muted">CCTV를 찾는 중…</div>';
   try {
     const loc = getLoc(), box = [loc.lng - 0.15, loc.lng + 0.15, loc.lat - 0.12, loc.lat + 0.12];
-    const res = await Promise.all(["ex", "its"].map(t => itsFetch(t, box).catch(() => [])));
-    const seen = new Set();
-    cctvAll = res.flat().filter(c => c.name && c.lat && !seen.has(c.name) && seen.add(c.name))
+    const res = its ? await Promise.all(["ex", "its"].map(t => itsFetch(t, box).catch(() => []))) : [];
+    const seen = new Set(), nat = res.flat();
+    const same = c => nat.some(n => Math.abs(n.lat - c.lat) < 0.0005 && Math.abs(n.lng - c.lng) < 0.0005); // 경기도 목록에는 국도 CCTV 도 들어 있다. ITS 에서 받은 것과 같은 자리면 뺀다
+    cctvAll = [...nat, ...gits.filter(c => c.lng > box[0] && c.lng < box[1] && c.lat > box[2] && c.lat < box[3] && !same(c))].filter(c => c.name && c.lat && !seen.has(camKey(c)) && seen.add(camKey(c)))
       .map(c => ({ ...c, km: distKm(loc.lat, loc.lng, c.lat, c.lng) })).sort((a, b) => a.km - b.km).slice(0, 150);
     cctvNear = cctvAll.slice(0, 16);
     cctvList(); cctvMapDraw();
     const fav = store.get("cctvFav", []).slice(0, 4);
     const cams = await Promise.all(fav.map(async f => { // 즐겨찾기는 멀리 있어도 그 자리에서 다시 찾아 영상 주소를 받는다
+      if (f.gid) return { name: f.name, url: await gitsUrl(f.gid) };
       let hit = cctvNear.find(c => c.name === f.name);
-      if (!hit) { const b = [f.lng - 0.02, f.lng + 0.02, f.lat - 0.02, f.lat + 0.02]; hit = (await Promise.all(["ex", "its"].map(t => itsFetch(t, b).catch(() => [])))).flat().find(c => c.name === f.name); }
+      if (!hit && its) { const b = [f.lng - 0.02, f.lng + 0.02, f.lat - 0.02, f.lat + 0.02]; hit = (await Promise.all(["ex", "its"].map(t => itsFetch(t, b).catch(() => [])))).flat().find(c => c.name === f.name); }
       return { name: f.name, url: hit?.url };
     }));
-    cctvPlay(cams.length ? cams : cctvNear.slice(0, 2));
+    cctvPlay(cams.length ? cams : await Promise.all(cctvNear.slice(0, 2).map(async c => ({ name: c.name, url: await camUrl(c) }))));
     $("#cctvFoot").textContent = (fav.length ? `모아보기 ${fav.length}개` : "가까운 2곳 표시 중 · ★로 골라 보세요") + " · " + hhmmss();
   } catch (e) { $("#cctvList").innerHTML = `<div class="err">${esc(e.message || "CCTV 정보를 받지 못했습니다.")}</div>`; }
 }
 function cctvToggle(c) { // 모아보기에 담거나 뺀다(최대 4개, 넘치면 가장 먼저 담은 것부터 뺀다)
   let fav = store.get("cctvFav", []);
-  if (fav.some(f => f.name === c.name)) fav = fav.filter(f => f.name !== c.name);
-  else { if (fav.length >= 4) fav.shift(); fav.push({ name: c.name, lat: c.lat, lng: c.lng }); }
+  if (fav.some(f => camKey(f) === camKey(c))) fav = fav.filter(f => camKey(f) !== camKey(c));
+  else { if (fav.length >= 4) fav.shift(); fav.push({ name: c.name, lat: c.lat, lng: c.lng, ...(c.gid ? { gid: c.gid } : {}) }); }
   store.set("cctvFav", fav);
   cctvShow();
 }
 // 주변 CCTV 를 지도에. 화면은 가까운 16곳에 맞추고, 그 밖의 것은 지도를 옮기면 보인다
 function cctvMapDraw() {
-  const fav = store.get("cctvFav", []), on = c => fav.some(f => f.name === c.name);
+  const fav = store.get("cctvFav", []), on = c => fav.some(f => camKey(f) === camKey(c));
   const pin = c => ({ lat: c.lat, lng: c.lng, label: `${on(c) ? "★ " : ""}${c.name} — 눌러서 모아보기에 ${on(c) ? "빼기" : "담기"}`, color: on(c) ? "#f59e0b" : "#64748b", click: () => cctvToggle(c) });
-  const far = fav.filter(f => !cctvAll.some(c => c.name === f.name)); // 멀리 있는 즐겨찾기도 찍어 둔다
+  const far = fav.filter(f => !cctvAll.some(c => camKey(c) === camKey(f))); // 멀리 있는 즐겨찾기도 찍어 둔다
   miniMap("cctvMap", [...cctvAll.filter(c => !on(c)), ...cctvAll.filter(on), ...far].map(pin), getLoc(), cctvNear.map(pin));
   $("#cctvMapMsg").hidden = $("#cctvMap").hidden;
 }

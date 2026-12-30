@@ -80,6 +80,8 @@
 - 문화행사 카드(`culShow()`)는 서울 열린데이터광장 키가 있고 `myRegion()` 이 서울이면 `culSeoul()`, 아니면 `culTour()`, 키가 없으면 예시. `locChanged()` 때 다시 고르고, 받은 목록은 같은 자료면 1시간 동안 다시 쓴다(`culGot`).
 - 건축인허가 응답에는 좌표가 없다. 키 없는 Nominatim 은 한국 지번 주소를 못 찾아서(빈 결과) 브이월드 지오코더를 쓴다. 브이월드 키가 없으면 목록만 나온다.
 - 어린이공원 표준데이터 응답은 `response` 로 감싸지 않고 `{header, body:{items:{item}}}` 로 온다 — `items()` 가 둘 다 받는다. 빈 결과는 `board.kidParks` 에 저장하지 않는다.
+- 경기도 시내 도로·지방도 CCTV(2026-12-30): 경기도교통정보센터 누리집 지도가 쓰는 공개 주소를 쓴다(키 없음, 공식 API 아님 — 그쪽이 바뀌면 끊길 수 있다). 목록 `https://gits.gg.go.kr/web/map/webLoadCCTVData.do`(약 3,700곳, 서울·인천 일부 포함. 「id/이름/경도/위도/…」 레코드가 `@` 로 이어진 글자) → `gitsList()`, 화면을 닫을 때까지 메모리에만 둔다. 영상 주소는 볼 때마다 안내 창 `…/web/popup/webCctvPopup.do?cctvId=id` 에서 새로 받는다(`gitsUrl()`): `<video src="https://gitsview.gg.go.kr/…">`(MP4, 그대로 재생)이거나, `$.get("//gitsview.gg.go.kr/…!hls")` 주소를 한 번 더 불러야 HLS 주소가 글자로 오는 것(브라우저에서 바로 불러도 됨). 둘 다 `server.py` 중계 `gitsweb`(키 없는 중계 — `/keys.json` 에는 안 나온다)을 거치므로 Pages 에서는 안 나온다. 경기도 것은 이름이 겹쳐 `gid` 로 구분하고(`camKey()`), 모아보기에도 `gid` 를 함께 저장한다. 목록에 국도 CCTV 도 들어 있어 ITS 것과 같은 자리(±0.0005도)는 뺀다. ITS 키가 없어도 서버만 있으면 경기도 CCTV 는 나온다.
+- 경기도교통정보센터 공식 OpenAPI(https://openapigits.gg.go.kr, 키 `GITS_API_KEY`)는 CCTV 에 쓰지 못한다: 설명서에서 CCTV 쪽(`manual_getCctvKtictInfo.jsp` 등)이 내려갔고, 오퍼레이션 목록(`/api/rest?_wadl`)에 남은 `getCctvKtictInfo`(`g_cctvType`·`g_MinX`·`g_MaxX`·`g_MinY`·`g_MaxY`)는 값을 어떻게 줘도 21초 뒤 내용 없는 응답만 온다(같은 키로 `getRoadInfoList` 는 정상). 그래서 `.mjkey` 에 이 키를 넣지 않았다.
 - ITS 는 월 호출 한도가 작다(개발용 100건, 운영용 1,000건). CCTV 목록은 구역별로 30분 저장(`board.cctvCache`)하고, 「새로고침」 버튼만 강제로 다시 부른다.
 - 공공데이터포털 활용신청은 2026-12-24 에 버스(TAGO 2종)·서울 버스 3종·관광·실거래가·건축인허가·법정동·착한가격업소·도시공원 11개를 했다. 새 API 를 쓰면 같은 계정으로 활용신청을 추가해야 한다.
 - Git Bash 의 curl 에 한글 인자를 그대로 주면 깨져서 빈 결과가 온다. 한글이 들어가는 호출은 python urllib 로 인코딩해서 시험할 것.

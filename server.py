@@ -27,6 +27,7 @@ UPSTREAM = {
     "opinet": ("https://www.opinet.co.kr/api/", "OPINET_API_KEY", "opinetKey"),
     "vworld": ("https://api.vworld.kr/req/", "VWORLD_API_KEY", "vworldKey"),
     "its": ("https://openapi.its.go.kr:9443/", "ITS_API_KEY", "itsKey"),
+    "gitsweb": ("https://gits.gg.go.kr/web/", "", ""),  # 경기도교통정보센터 누리집의 공개 CCTV 목록·영상 안내 창(키 없음)
     "lib": ("https://data4library.kr/api/", "DATA4LIBRARY_API_KEY", "libKey"),
     "food": ("https://openapi.foodsafetykorea.go.kr/api/", "FOODSAFETY_API_KEY", "foodKey"),
 }
@@ -48,7 +49,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         if self.path.startswith("/proxy/"):
             return self.proxy()
         if self.path.split("?")[0] == "/keys.json":
-            have = {field: bool(os.environ.get(env, "").strip()) for _, env, field in UPSTREAM.values()}
+            have = {field: bool(os.environ.get(env, "").strip()) for _, env, field in UPSTREAM.values() if field}
             return self.reply(200, "application/json", json.dumps(have).encode())
         return super().do_GET()
 
