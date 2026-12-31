@@ -73,6 +73,9 @@ Tailscale 로 다른 기기에서 보기(2026-12-31): 환경 변수 `BOARD_TAILS
 
 ## 함정
 
+- 카드 순서(2026-12-31): CCTV 카드가 맨 위(`<main class="grid">` 의 첫 `section`, 바로가기 `nav.jump` 의 첫 링크). 나머지는 그대로. 순서를 바꿀 때는 `section` 블록과 바로가기 링크, README 카드 표를 같이 옮긴다.
+- `hidden` 속성으로 숨기는 요소에 `display` 를 주는 CSS 가 있으면 숨겨지지 않는다. 안내 상자(`#httpsNote`·`#notice`)가 `.notice { display:flex }` 때문에 늘 보였다 → `.notice[hidden] { display:none }` 추가(2026-12-31).
+
 - TAGO 버스 API 에는 서울이 없다. 도시 선택이 `seoul` 이면 서울시 API(`seoulApi`)로 분기하고, `seoulArrivals()` 가 TAGO 와 같은 형식으로 바꿔 전광판 하나로 그린다.
 - 서울시 API(ws.bus.go.kr)는 https 가 안 된다. http://localhost 에서는 되지만 https 로 배포하면 혼합 콘텐츠로 막히므로 프록시가 필요하다.
 - 서울시 API 응답은 `msgHeader.headerCd` 가 "0" 이면 정상, "4" 는 결과 없음.

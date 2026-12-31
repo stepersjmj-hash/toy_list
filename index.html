@@ -49,6 +49,7 @@
     padding: 12px 16px; font-size: 14px; margin-bottom: 20px;
     display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap;
   }
+  .notice[hidden] { display: none; }
 
   .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
   .card.wide { grid-column: 1 / -1; }
@@ -265,7 +266,7 @@
   <div class="locbar">📍 내 위치 <b id="locLabel"></b><button class="btn ghost" data-loc>위치 변경</button></div>
 
   <nav class="jump" aria-label="카드 바로가기">
-    <a href="#go">출발 전 안내</a><a href="#bus">버스 전광판</a><a href="#park">주차장</a><a href="#gas">주유소</a><a href="#tour">여행지</a><a href="#apt">실거래가</a><a href="#rest">휴게소</a><a href="#bm">버스 위치</a><a href="#cul">문화행사</a><a href="#arch">새 건물</a><a href="#gp">착한가격</a><a href="#cctv">CCTV</a><a href="#book">그림책</a><a href="#play">놀이터</a><a href="#rcp">레시피</a>
+    <a href="#cctv">CCTV</a><a href="#go">출발 전 안내</a><a href="#bus">버스 전광판</a><a href="#park">주차장</a><a href="#gas">주유소</a><a href="#tour">여행지</a><a href="#apt">실거래가</a><a href="#rest">휴게소</a><a href="#bm">버스 위치</a><a href="#cul">문화행사</a><a href="#arch">새 건물</a><a href="#gp">착한가격</a><a href="#book">그림책</a><a href="#play">놀이터</a><a href="#rcp">레시피</a>
   </nav>
 
   <div class="notice" id="httpsNote" hidden>
@@ -278,6 +279,23 @@
   </div>
 
   <main class="grid">
+    <!-- 교통 CCTV -->
+    <section class="card wide" id="cctv">
+      <div class="head">
+        <div class="ico">📹</div>
+        <div class="txt"><h2>자주 가는 길 CCTV 모아보기</h2><div class="sub">★로 고른 CCTV를 한 화면에서</div></div>
+        <button class="btn ghost" data-loc>위치 변경</button>
+      </div>
+      <div class="body">
+        <div class="cctv-grid" id="cctvGrid"></div>
+        <h3 class="mini">내 위치 주변 CCTV <button class="btn ghost" id="cctvReload" style="font-size:12px">새로고침</button></h3>
+        <div id="cctvMapMsg" class="muted" style="font-size:13px;margin-bottom:8px" hidden>지도의 점을 누르면 모아보기에 담기고(★ 노란 점), 다시 누르면 빠집니다.</div>
+        <div id="cctvMap" class="minimap" style="height:340px;margin-bottom:12px" hidden></div>
+        <div class="cam-list" id="cctvList"></div>
+      </div>
+      <div class="foot"><span>국토교통부 국가교통정보센터(ITS) · 경기도교통정보센터 교통 CCTV</span><span id="cctvFoot"></span></div>
+    </section>
+
     <!-- 출발 전 안내 -->
     <section class="card wide" id="go">
       <div class="head">
@@ -491,23 +509,6 @@
         </div>
       </div>
       <div class="foot"><span>행정안전부 착한가격업소 현황 · 방문 기록은 이 브라우저에만 저장</span><span id="gpFoot"></span></div>
-    </section>
-
-    <!-- 교통 CCTV -->
-    <section class="card wide" id="cctv">
-      <div class="head">
-        <div class="ico">📹</div>
-        <div class="txt"><h2>자주 가는 길 CCTV 모아보기</h2><div class="sub">★로 고른 CCTV를 한 화면에서</div></div>
-        <button class="btn ghost" data-loc>위치 변경</button>
-      </div>
-      <div class="body">
-        <div class="cctv-grid" id="cctvGrid"></div>
-        <h3 class="mini">내 위치 주변 CCTV <button class="btn ghost" id="cctvReload" style="font-size:12px">새로고침</button></h3>
-        <div id="cctvMapMsg" class="muted" style="font-size:13px;margin-bottom:8px" hidden>지도의 점을 누르면 모아보기에 담기고(★ 노란 점), 다시 누르면 빠집니다.</div>
-        <div id="cctvMap" class="minimap" style="height:340px;margin-bottom:12px" hidden></div>
-        <div class="cam-list" id="cctvList"></div>
-      </div>
-      <div class="foot"><span>국토교통부 국가교통정보센터(ITS) · 경기도교통정보센터 교통 CCTV</span><span id="cctvFoot"></span></div>
     </section>
 
     <!-- 그림책 -->
