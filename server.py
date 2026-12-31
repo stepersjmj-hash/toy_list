@@ -3,7 +3,7 @@
 정적 파일을 서빙하고 공공 API 를 중계한다. 인증키는 환경 변수에서 읽어 중계할 때만 넣으므로
 브라우저에는 값이 가지 않는다(키 있음/없음만 /keys.json 으로 알려 준다).
 
-실행: mjkey run -- python server.py   ->  http://localhost:8765
+실행: mjkey run -- python server.py   ->  http://localhost:8790
       (키 없이 예시 화면만 볼 때는 python server.py)
 """
 import http.server
@@ -14,7 +14,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-PORT = int(os.environ.get("PORT") or 8765)
+PORT = int(os.environ.get("PORT") or 8790)
 MARK = "@mjkey@"  # 화면이 키 자리에 넣어 보내는 표식. 여기서 실제 값으로 바꾼다
 # 이름: (중계할 주소, 키 환경 변수, 화면의 키 이름). 이 목록 밖으로는 중계하지 않는다
 UPSTREAM = {

@@ -269,7 +269,7 @@
   </nav>
 
   <div class="notice" id="httpsNote" hidden>
-    <span>이 주소(https)에서는 <b>서울 버스 · 주차장 · 지하철 · 주유소</b> 카드와 건축인허가 지도 표시가 동작하지 않습니다. 전부 쓰려면 PC에서 <b>python server.py</b>로 실행해 http://localhost:8765 로 여세요.</span>
+    <span>이 주소(https)에서는 <b>서울 버스 · 주차장 · 지하철 · 주유소</b> 카드와 건축인허가 지도 표시가 동작하지 않습니다. 전부 쓰려면 PC에서 <b>python server.py</b>로 실행해 http://localhost:8790 로 여세요.</span>
   </div>
 
   <div class="notice" id="notice" hidden>
@@ -1528,7 +1528,7 @@ async function gasShow() {
     if (typeof proj4 === "undefined") throw new Error("좌표 변환 라이브러리를 불러오지 못했습니다. 인터넷 연결을 확인해 주세요.");
     const loc = getLoc(), [x, y] = proj4(KATEC).forward([loc.lng, loc.lat]); // 오피넷은 KATEC 좌표를 받는다
     const r = await fetch("/proxy/opinet/aroundAll.do?" + new URLSearchParams({ code: key, x: x.toFixed(1), y: y.toFixed(1), radius, sort: 1, prodcd: fuel, out: "json" }));
-    if (r.status === 404 || r.status === 501) throw new Error("주유소 정보는 중계 서버가 필요합니다. 「python server.py」로 실행한 뒤 http://localhost:8765 로 열어 주세요.");
+    if (r.status === 404 || r.status === 501) throw new Error("주유소 정보는 중계 서버가 필요합니다. 「python server.py」로 실행한 뒤 http://localhost:8790 로 열어 주세요.");
     if (!r.ok) throw new Error("오피넷 요청이 실패했습니다 (" + r.status + ").");
     const j = await r.json();
     gasRender((j?.RESULT?.OIL || []).sort((a, b) => a.PRICE - b.PRICE));

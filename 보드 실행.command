@@ -4,7 +4,7 @@ cd "$(dirname "$0")" || exit 1
 export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
 printf '\033]0;우리 동네 보드\007'
 
-PORT="${PORT:-8765}"
+PORT="${PORT:-8790}"
 URL="http://localhost:$PORT"
 
 # 포트가 쓰이고 있으면: 새 서버(/keys.json 이 있음)면 브라우저만 열고, 예전 서버면 알려 준다

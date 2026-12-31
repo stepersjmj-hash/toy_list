@@ -17,7 +17,7 @@ Python 3 와 키 저장소 CLI `mjkey` 가 있으면 됩니다.
 mjkey run -- python server.py
 ```
 
-브라우저에서 http://localhost:8765 를 엽니다.
+브라우저에서 http://localhost:8790 를 엽니다.
 
 Windows 에서는 폴더의 **`보드 실행.bat`** 을 더블클릭하면 서버를 띄우고 브라우저까지 열어 줍니다(바탕화면에 바로가기를 만들어 두면 편합니다). 창을 닫으면 서버가 꺼집니다.
 

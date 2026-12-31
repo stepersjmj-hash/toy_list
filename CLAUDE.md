@@ -6,14 +6,15 @@
 
 - `index.html` — 화면 전부(HTML·CSS·JS). 차트는 직접 그린 SVG, 지도는 Leaflet 1.9.4 + OSM 타일, 좌표 변환은 proj4 (둘 다 unpkg CDN).
 - `server.py` — 표준 라이브러리만 쓰는 로컬 서버. 정적 파일 서빙 + API 중계(`/proxy/<이름>/…`, 허용 목록 `UPSTREAM` 밖은 404) + `/keys.json`(키 있음/없음만). 포트는 `PORT` 환경 변수로 바꿀 수 있다.
-- `보드 실행.bat` — Windows 바로실행(더블클릭 → `mjkey run -- python server.py` + 브라우저 열기). 8765 에 이미 새 서버가 있으면 브라우저만 열고, `/keys.json` 이 없는 예전 서버면 안내만 한다. UTF-8·CRLF, `chcp 65001`.
+- `보드 실행.bat` — Windows 바로실행(더블클릭 → `mjkey run -- python server.py` + 브라우저 열기). 8790 에 이미 새 서버가 있으면 브라우저만 열고, `/keys.json` 이 없는 예전 서버면 안내만 한다. UTF-8·CRLF, `chcp 65001`.
 - `보드 실행.command` — macOS 바로실행(Finder 더블클릭, 실행 권한 100755 로 커밋). bat 과 같은 흐름이고 `python3` 을 쓴다(macOS 에는 `python` 이 없다). 서버가 뜬 걸 확인한 뒤 브라우저를 열고, `mjkey run` 이 5초 안에 실패하면(이 Mac 의 keys 저장소에 키가 없을 때) 키 없이 다시 띄운다.
 - `.mjkey` — `mjkey run` 이 넣어 줄 키 이름 목록(값 없음, 커밋함).
-- `.claude/launch.json` — 미리보기 서버(`mjkey run -- python server.py`, 이름 `board`, 포트 8765). macOS 용은 `board-mac`(`python3 server.py`, 키 없음).
+- `.claude/launch.json` — 미리보기 서버(`mjkey run -- python server.py`, 이름 `board`, 포트 8790). macOS 용은 `board-mac`(`python3 server.py`, 키 없음).
 
 ## 실행
 
-`mjkey run -- python server.py` 후 http://localhost:8765 로 연다(키 없이 예시만 볼 때는 `python server.py`). 주유소 카드만 `server.py` 가 꼭 필요하고(오피넷이 CORS 미허용), 나머지는 아무 정적 서버로도 된다.
+`mjkey run -- python server.py` 후 http://localhost:8790 로 연다(키 없이 예시만 볼 때는 `python server.py`). 주유소 카드만 `server.py` 가 꼭 필요하고(오피넷이 CORS 미허용), 나머지는 아무 정적 서버로도 된다.
+포트는 2026-12-31 에 8765 에서 8790 으로 바꿨다 — `wing`(uvicorn)·`kids`(`serve.bat`)가 8765 를 써서 같이 띄우면 겹쳤다. 다른 저장소가 쓰는 포트(3000·4173·5173·5580·8000·8081·8765·8787)는 피한다. 브라우저 저장값(localStorage)은 주소(포트)별이라 8765 에서 화면에 넣어 둔 위치·키·모아보기는 8790 으로 따라오지 않는다.
 인증키가 없는 카드는 예시(샘플) 데이터로 동작한다. 키는 `KEY_FIELDS` 에 모여 있다: 공공데이터포털(`key`), 서울 열린데이터광장(`seoulKey`), 서울 실시간 지하철(`subwayKey`, 일반 키와 별개), 오피넷(`opinetKey`), 브이월드(`vworldKey`), ITS(`itsKey`), 정보나루(`libKey`), 식품안전나라(`foodKey`, 선택). 모두 localStorage 의 `board.` 접두어. 휴게소는 키 `test` 로 된다.
 
 ## 인증키 (mjkey)
