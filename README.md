@@ -27,6 +27,25 @@ macOS 에서는 **`보드 실행.command`** 를 Finder 에서 더블클릭합니
 - `mjkey` 없이 `python server.py` 만 해도 열립니다. 이때는 예시(샘플) 데이터로 보이거나, 화면의 **인증키 설정**에 직접 넣은 키를 씁니다.
 - 인증키가 없는 카드는 예시(샘플) 데이터로 보입니다.
 
+### 폰·다른 기기에서 보기 (Tailscale)
+
+보드는 기본으로 실행한 PC 안에서만 열립니다. 같은 Tailscale 계정에 묶인 내 기기(폰·노트북)에서도 보려면 그 PC 에 환경 변수 `BOARD_TAILSCALE=1` 을 한 번 넣어 둡니다.
+
+Windows (PowerShell, 한 번만):
+
+```powershell
+[Environment]::SetEnvironmentVariable('BOARD_TAILSCALE','1','User')
+```
+
+macOS 는 실행할 때 앞에 붙입니다: `BOARD_TAILSCALE=1 mjkey run -- python3 server.py`
+
+그다음 보드를 다시 실행하면 창에 `Tailscale: http://<기기이름>.<tailnet>.ts.net:8790` 주소가 나옵니다. 다른 기기에서 Tailscale 을 켜고 그 주소(또는 `http://<기기이름>:8790`)를 엽니다.
+
+- Tailscale 주소로만 엽니다. 같은 공유기(LAN)나 인터넷에서는 열리지 않습니다. 이 서버에 닿으면 내 키로 API 를 부를 수 있기 때문입니다.
+- 안 열리면 그 PC 의 방화벽이 Python 의 들어오는 연결을 막고 있는지 확인합니다(Windows 는 처음 실행 때 뜨는 방화벽 창에서 허용).
+- 다른 기기에서는 「현재 위치로」 버튼이 동작하지 않습니다(브라우저가 https·localhost 에서만 위치를 줍니다). 지도의 빈 곳을 눌러 위치를 정하면 됩니다.
+- 끄려면 환경 변수를 지웁니다: `[Environment]::SetEnvironmentVariable('BOARD_TAILSCALE',$null,'User')`
+
 ### 키 추가하기
 
 1. 아래 "인증키 받는 곳"에서 키를 받습니다.

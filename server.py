@@ -5,11 +5,15 @@
 
 실행: mjkey run -- python server.py   ->  http://localhost:8790
       (키 없이 예시 화면만 볼 때는 python server.py)
+      환경 변수 BOARD_TAILSCALE=1 이면 이 기기의 Tailscale 주소(http://<기기이름>:8790)로도 연다.
 """
 import http.server
 import json
 import os
 import re
+import shutil
+import subprocess
+import threading
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -90,7 +94,39 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         super().log_message("%s", re.sub(r"\?\S*", "?…", fmt % args))
 
 
+def tailscale_self():
+    """이 기기의 Tailscale IPv4 와 이름들(MagicDNS 전체 이름·짧은 이름). Tailscale 이 없거나 꺼져 있으면 (None, [])."""
+    exe = shutil.which("tailscale") or next((p for p in (
+        r"C:\Program Files\Tailscale\tailscale.exe",
+        "/Applications/Tailscale.app/Contents/MacOS/Tailscale",
+    ) if os.path.exists(p)), None)
+    if not exe:
+        return None, []
+    try:
+        out = subprocess.run([exe, "status", "--json"], capture_output=True, timeout=5).stdout
+        me = json.loads(out.decode("utf-8", "replace")).get("Self") or {}
+    except Exception:
+        return None, []
+    ip = next((a for a in me.get("TailscaleIPs") or [] if "." in a), None)
+    full = (me.get("DNSName") or "").rstrip(".").lower()
+    return ip, [n for n in (full, full.split(".")[0]) if n]
+
+
 if __name__ == "__main__":
     os.chdir(os.path.dirname(os.path.abspath(__file__)))
     print(f"http://localhost:{PORT}")
+    # BOARD_TAILSCALE=1 이면 이 기기의 Tailscale 주소로도 듣는다(같은 tailnet 의 내 기기에서만 닿는다).
+    # 이 서버에 닿으면 누구나 키로 API 를 부를 수 있으므로 LAN·인터넷 쪽(0.0.0.0)으로는 열지 않는다.
+    if os.environ.get("BOARD_TAILSCALE", "").strip() in ("1", "true", "on"):
+        ip, names = tailscale_self()
+        if ip:
+            HOSTS.update(f"{h}:{PORT}" for h in [ip, *names])
+            try:
+                ts = http.server.ThreadingHTTPServer((ip, PORT), Handler)
+                threading.Thread(target=ts.serve_forever, daemon=True).start()
+                print("Tailscale: " + "  ".join(f"http://{h}:{PORT}" for h in [*names[:1], ip]))
+            except OSError as e:
+                print(f"Tailscale 주소({ip})로 듣지 못했습니다: {e}")
+        else:
+            print("BOARD_TAILSCALE 이 켜져 있지만 Tailscale 주소를 찾지 못했습니다(꺼져 있거나 설치되지 않음).")
     http.server.ThreadingHTTPServer(("127.0.0.1", PORT), Handler).serve_forever()

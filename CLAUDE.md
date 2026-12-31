@@ -15,6 +15,7 @@
 
 `mjkey run -- python server.py` 후 http://localhost:8790 로 연다(키 없이 예시만 볼 때는 `python server.py`). 주유소 카드만 `server.py` 가 꼭 필요하고(오피넷이 CORS 미허용), 나머지는 아무 정적 서버로도 된다.
 포트는 2026-12-31 에 8765 에서 8790 으로 바꿨다 — `wing`(uvicorn)·`kids`(`serve.bat`)가 8765 를 써서 같이 띄우면 겹쳤다. 다른 저장소가 쓰는 포트(3000·4173·5173·5580·8000·8081·8765·8787)는 피한다. 브라우저 저장값(localStorage)은 주소(포트)별이라 8765 에서 화면에 넣어 둔 위치·키·모아보기는 8790 으로 따라오지 않는다.
+Tailscale 로 다른 기기에서 보기(2026-12-31): 환경 변수 `BOARD_TAILSCALE=1` 이면 `server.py` 가 `tailscale status --json` 으로 이 기기의 Tailscale IPv4·이름(MagicDNS 전체 이름·짧은 이름)을 찾아 그 IP 에도 서버를 하나 더 띄우고 `HOSTS`(허용하는 Host 머리글)에 넣는다. `0.0.0.0` 으로는 열지 않는다 — 서버에 닿으면 키로 API 를 부를 수 있어서 tailnet 안으로만. 기기별 설정이라 저장소에는 주소를 넣지 않는다(사용자 환경 변수, EcoBe-A1 에 켜 둠). `mjkey run` 은 환경 변수를 그대로 넘긴다. https 로 감싸는 `tailscale serve` 는 쓰지 않는다 — 화면이 `location.protocol` 이 http 일 때만 서버 중계를 쓴다. 확인은 그 PC 에서 자기 Tailscale 주소로 부른 것까지(200, 다른 Host 이름은 403)이고, 다른 기기에서 여는 것(방화벽)은 아직 확인하지 못했다. http·비 localhost 라 다른 기기에서는 `navigator.geolocation` 이 안 된다.
 인증키가 없는 카드는 예시(샘플) 데이터로 동작한다. 키는 `KEY_FIELDS` 에 모여 있다: 공공데이터포털(`key`), 서울 열린데이터광장(`seoulKey`), 서울 실시간 지하철(`subwayKey`, 일반 키와 별개), 오피넷(`opinetKey`), 브이월드(`vworldKey`), ITS(`itsKey`), 정보나루(`libKey`), 식품안전나라(`foodKey`, 선택). 모두 localStorage 의 `board.` 접두어. 휴게소는 키 `test` 로 된다.
 
 ## 인증키 (mjkey)
